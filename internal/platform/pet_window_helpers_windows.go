@@ -85,17 +85,72 @@ func GetClientMetrics(hwnd uintptr) (w, h int32, originX, originY int32, ok bool
 	return w, h, origin.X, origin.Y, true
 }
 
-// MakeWindowColorKeyTransparent 把卡片窗口变成按颜色键透明的分层窗口：
-// WebView2 的透明像素会露出 Wails 窗口的黑色背景画刷，这里把纯黑设为透明色，
-// 于是卡片/气泡之外的区域真正透明并且鼠标自动穿透。窗口内容不要使用纯黑 (#000000)。
-func MakeWindowColorKeyTransparent(hwnd uintptr) {
+type accentPolicy struct {
+	AccentState   uint32
+	AccentFlags   uint32
+	GradientColor uint32
+	AnimationID   uint32
+}
+
+type windowCompositionAttribData struct {
+	Attrib uint32
+	PvData unsafe.Pointer
+	CbData uint32
+}
+
+// ClearWindowBackdrop 清除 Wails WindowIsTranslucent 在 Windows 10 上附加的亚克力模糊。
+// 窗口创建时已带 WS_EX_NOREDIRECTIONBITMAP（因此仍正常参与命中测试，卡片可点击），
+// 这里把 accent 置为 disabled 后，WebView2 的透明像素就会直接露出桌面而不是模糊背景。
+func ClearWindowBackdrop(hwnd uintptr) {
 	if hwnd == 0 {
 		return
 	}
+	accent := accentPolicy{AccentState: accentDisabled}
+	data := windowCompositionAttribData{
+		Attrib: wcaAccentPolicy,
+		PvData: unsafe.Pointer(&accent),
+		CbData: uint32(unsafe.Sizeof(accent)),
+	}
+	procSetWindowCompositionAttribute.Call(hwnd, uintptr(unsafe.Pointer(&data)))
+}
+
+var (
+	passThroughHwnd  uintptr
+	passThroughValue bool
+	passThroughValid bool
+)
+
+// SetWindowPassThrough 切换卡片窗口的鼠标穿透。
+// 没有卡片时把窗口变成“分层 + 鼠标穿透”，让整扇透明窗口（含 WebView2 子窗口）都不拦住桌面点击；
+// 卡片/对话显示时则去掉分层，恢复普通可交互窗口（此前实测分层窗口会让 WebView2 无法命中）。
+// 状态不变时不重复调 Win32。
+func SetWindowPassThrough(hwnd uintptr, passThrough bool) {
+	if hwnd == 0 {
+		return
+	}
+	hitMu.Lock()
+	if passThroughValid && passThroughHwnd == hwnd && passThroughValue == passThrough {
+		hitMu.Unlock()
+		return
+	}
+	hitMu.Unlock()
 	ex, _, _ := procGetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle))
-	ex |= uintptr(wsExLayered)
+	if passThrough {
+		ex |= uintptr(wsExLayered | wsExTransparent)
+	} else {
+		ex &^= uintptr(wsExLayered | wsExTransparent)
+	}
 	procSetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle), ex)
-	procSetLayeredWindowAttributes.Call(hwnd, 0, 255, uintptr(lwaColorKey|lwaAlpha))
+	if passThrough {
+		procSetLayeredWindowAttributes.Call(hwnd, 0, 255, lwaAlpha)
+	}
+	// 样式切换后让窗口框架重新生效，确保 WebView2 立即重绘。
+	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
+	hitMu.Lock()
+	passThroughHwnd = hwnd
+	passThroughValue = passThrough
+	passThroughValid = true
+	hitMu.Unlock()
 }
 
 // SetWindowTopmostAt 把窗口移动到指定屏幕坐标并保持置顶，不抢焦点、不改尺寸。

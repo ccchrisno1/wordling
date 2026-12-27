@@ -107,7 +107,9 @@ func (a *App) startup(ctx context.Context) {
 			logging.Infof("托盘图标已添加")
 		}
 		// 主窗口现在是“卡片/对话”跟随窗口：先移到屏幕外，等桌宠子进程就绪后由 overlay 循环定位。
-		platform.MakeWindowColorKeyTransparent(hwnd)
+		// WindowIsTranslucent 让窗口带 WS_EX_NOREDIRECTIONBITMAP（可命中、可点击），
+		// 但要清掉 Windows 10 附带的模糊背景，透明像素才会直接露出桌面。
+		platform.ClearWindowBackdrop(hwnd)
 		platform.MoveWindowToPosition(hwnd, -20000, -20000)
 		a.syncGlobalHotkeys()
 	}

@@ -25,7 +25,7 @@ const (
 	petDisplayName = "团子"
 	petID          = "tuanzi"
 	// 桌宠视口逻辑尺寸与身体矩形（Godot 视口坐标），Godot 的 ready 消息会带上同样的值。
-	// 身体矩形 = 待机时含手臂/尾巴的完整可见范围：用于点击热区、贴边停靠与悬停展开定位。
+	// 身体矩形 = 待机时含手臂/尾巴的完整可见范围：用于点击热区、贴边停靠与展开定位。
 	petViewWidth  = 280.0
 	petViewHeight = 300.0
 	petBodyLeft   = 72.0

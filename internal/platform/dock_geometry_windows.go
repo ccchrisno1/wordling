@@ -15,7 +15,7 @@ const (
 const (
 	dockSliverDip      = 28 // 缩在边缘时露出的宠物尺寸（逻辑像素）
 	dockMarginDip      = 16 // 弹测验卡时窗口离工作区的间距，保证卡片完整可见
-	dockHoverMarginDip = 10 // 悬停展开时“宠物本体”离屏幕边缘的间距
+	dockHoverMarginDip = 10 // 展开时“宠物本体”离屏幕边缘的间距
 	snapDistanceDip    = 40 // 拖动松手后距边缘多少逻辑像素内自动吸附
 	hoverHideTicks     = 18 // 鼠标离开约 18*16ms ≈ 0.3s 后重新缩回
 
@@ -146,7 +146,7 @@ func hiddenTarget(edge int, wr Rect, work Rect, pr Rect, scale float64) (int32, 
 	return x, y, true
 }
 
-// hoverShownTarget 计算“鼠标悬停展开”时窗口的位置：
+// hoverShownTarget 计算“展开”时窗口的位置：
 // 以宠物本体的矩形为准，让完整显示的宠物靠近屏幕边缘（只留 10 DIP），
 // 而不是按整扇 320x400 的透明窗口来留边距。
 func hoverShownTarget(edge int, wr Rect, work Rect, pr Rect, scale float64) (int32, int32, bool) {

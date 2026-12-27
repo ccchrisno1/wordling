@@ -60,13 +60,20 @@ func play_builtin(name: String, interrupt: bool = false) -> bool:
 	if not builtins.has(name):
 		push_warning("[pet] unknown builtin action: " + name)
 		return false
-	return play_action(builtins[name], interrupt)
+	# 内置动作在加载时已经验证过（position 已转成 Vector2），不能再次走 validate_action，
+	# 否则会把已验证的动作误判为非法而拒绝播放。
+	_play_validated(builtins[name], interrupt)
+	return true
 
 func play_action(dsl: Dictionary, interrupt: bool = false) -> bool:
 	var act := validate_action(dsl)
 	if act.is_empty():
 		push_warning("[pet] rejected action: " + JSON.stringify(dsl).substr(0, 200))
 		return false
+	_play_validated(act, interrupt)
+	return true
+
+func _play_validated(act: Dictionary, interrupt: bool) -> void:
 	if interrupt:
 		queue.clear()
 		current = {}
@@ -77,7 +84,6 @@ func play_action(dsl: Dictionary, interrupt: bool = false) -> bool:
 		_start(act)
 	else:
 		queue.append(act)
-	return true
 
 func cancel_all() -> void:
 	queue.clear()

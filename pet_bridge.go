@@ -79,9 +79,10 @@ func (m *petManager) onPetDragEnd() {
 	}
 }
 
-// runOverlayLoop 每 16ms 把 Wails 卡片窗口（一个按纯黑颜色键透明的分层窗口）放到桌宠身体正上方：
+// runOverlayLoop 每 16ms 把 Wails 卡片窗口放到桌宠身体正上方：
 // 水平以身体中心对齐、底部贴在身体顶部上方一点，并始终压在置顶的桌宠窗口之上。
-// 桌宠缩在屏幕边缘时把卡片窗口移到屏幕外；卡片窗口的透明区域由颜色键自动鼠标穿透。
+// 桌宠缩在屏幕边缘时把卡片窗口移到屏幕外；没有卡片时整扇窗口鼠标穿透，
+// 只有卡片/对话显示期间才恢复可交互，避免透明留白挡住桌面操作。
 func (m *petManager) runOverlayLoop() {
 	defer close(m.overlayDone)
 	ticker := time.NewTicker(16 * time.Millisecond)
@@ -99,6 +100,7 @@ func (m *petManager) runOverlayLoop() {
 		return
 	}
 	platform.MoveWindowToPosition(cardHwnd, offscreen, offscreen)
+	platform.SetWindowPassThrough(cardHwnd, true)
 	ticks := 0
 
 	for {
@@ -121,9 +123,11 @@ func (m *petManager) runOverlayLoop() {
 			return
 		}
 		if hwnd == 0 || !activated || (platform.IsPetSnapHidden() && !cardVisible) {
+			platform.SetWindowPassThrough(cardHwnd, true)
 			platform.MoveWindowToPosition(cardHwnd, offscreen, offscreen)
 			continue
 		}
+		platform.SetWindowPassThrough(cardHwnd, !cardVisible)
 		body, ok := platform.PetBodyRectScreen(hwnd)
 		if !ok {
 			continue

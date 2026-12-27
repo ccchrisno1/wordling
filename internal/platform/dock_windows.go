@@ -13,10 +13,10 @@ import (
 // 状态机：
 //   - snapEdge == edgeNone：桌宠自由停留在桌面某处，完整显示；
 //   - snapEdge != edgeNone && snapHidden：吸附在对应屏幕边缘，只露出一小条身体；
-//   - snapEdge != edgeNone && !snapHidden：因鼠标悬停或正在测验而完整显示。
+//   - snapEdge != edgeNone && !snapHidden：完整显示（左键点击露出条展开，或正在测验）。
 //
-// 拖动结束后若桌宠靠近某条工作区边缘，会自动吸附到最近的边；
-// 鼠标移到露出的身体上时，宠物会用平滑动画从边缘滑出；鼠标离开后缓缓缩回。
+// 拖动结束后若桌宠靠近某条工作区边缘，会自动吸附到最近的边并完整显示；
+// 之后只有左键点击露出的身体才会用平滑动画从边缘滑出；鼠标离开后缓缓缩回。
 // 所有位置计算都基于“宠物本体”的矩形，而不是 320x400 的透明窗口矩形，
 // 所以宠物滑出后会紧贴屏幕边缘，不会被窗口的透明留白顶到桌面中间。
 
@@ -31,7 +31,8 @@ var (
 	doNotDisturbEnabled bool
 )
 
-// SetDoNotDisturb 开启或关闭勿扰模式。开启时收起已经展开的桌宠，并禁止悬停滑出。
+// SetDoNotDisturb 开启或关闭勿扰模式。开启时收起已经展开的桌宠（测验卡片保持时除外）；
+// 收起后仍可左键点击露出的身体手动展开。
 func SetDoNotDisturb(hwnd uintptr, enabled bool) {
 	hitMu.Lock()
 	doNotDisturbEnabled = enabled
@@ -40,7 +41,7 @@ func SetDoNotDisturb(hwnd uintptr, enabled bool) {
 		hoverOutTicks = 0
 	}
 	// 用户主动打开的测验卡/快速添加卡片由前端关闭后调用 HidePetAfterQuiz 收起；
-	// 勿扰模式只阻止到点抽查和鼠标悬停滑出，不打断用户当前正在看的卡片。
+	// 勿扰模式只收起闲置的桌宠，不打断用户当前正在看的卡片。
 	hold := holdVisible
 	hitMu.Unlock()
 	if enabled && hwnd != 0 && !hold {
@@ -143,7 +144,7 @@ func DockPetToRightEdge(hwnd uintptr) bool {
 }
 
 // snapAfterDrag 在用户松开拖动时调用：离哪条工作区边缘最近且足够近，就吸附到哪条边。
-// 吸附后先平滑移到“悬停展开”的位置（宠物靠近边缘）；只有鼠标离开后才会缩回边缘。
+// 吸附后先平滑移到“展开”位置（宠物靠近边缘）；只有鼠标离开后才会缩回边缘。
 func snapAfterDrag(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
@@ -202,7 +203,7 @@ func snapAfterDrag(hwnd uintptr) bool {
 	return snapToHoverShown(hwnd)
 }
 
-// snapToHoverShown 把当前吸附的宠物平滑移动到“悬停展开”的位置（宠物本体贴近边缘）。
+// snapToHoverShown 把当前吸附的宠物平滑移动到“展开”的位置（宠物本体贴近边缘）。
 func snapToHoverShown(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
@@ -279,7 +280,7 @@ func clearSnapForDrag() {
 	hitMu.Unlock()
 }
 
-// revealSnapEdge 把缩在屏幕边缘的桌宠用动画完整滑出（宠物本体贴近边缘）。
+// revealSnapEdge 把缩在屏幕边缘的桌宠用动画完整滑出（宠物本体贴近边缘），由左键点击触发。
 func revealSnapEdge(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
@@ -313,10 +314,10 @@ func revealSnapEdge(hwnd uintptr) bool {
 	return true
 }
 
-// updateSnapHover 在每次交互轮询（约 16ms）里调用：
-//   - 缩在边缘时，鼠标移到露出的身体上 → 平滑滑出；
-//   - 完整显示且不是测验保持时，鼠标离开悬停区域约 0.3 秒 → 缓缓缩回。
-func updateSnapHover(hwnd uintptr, cp point, overPet bool, dragging bool) {
+// updateSnapAutoHide 在每次交互轮询（约 16ms）里调用：
+// 只负责“完整显示且不是测验保持时，鼠标离开约 0.3 秒后缓缓缩回”。
+// 缩在边缘时不会因鼠标移上去而自动滑出，必须由左键点击触发 revealSnapEdge。
+func updateSnapAutoHide(hwnd uintptr, cp point, dragging bool) {
 	if hwnd == 0 || dragging {
 		return
 	}
@@ -326,7 +327,6 @@ func updateSnapHover(hwnd uintptr, cp point, overPet bool, dragging bool) {
 	hold := holdVisible
 	valid := hoverHoldValid
 	hr := hoverHoldRect
-	doNotDisturbActive := doNotDisturbEnabled
 	hitMu.Unlock()
 	if edge == edgeNone {
 		return
@@ -337,16 +337,7 @@ func updateSnapHover(hwnd uintptr, cp point, overPet bool, dragging bool) {
 		hitMu.Unlock()
 		return
 	}
-	if doNotDisturbActive {
-		if !hidden {
-			retractSnapEdge(hwnd)
-		}
-		return
-	}
 	if hidden {
-		if overPet {
-			revealSnapEdge(hwnd)
-		}
 		return
 	}
 	if valid && pointInRect(cp, hr) {
@@ -400,7 +391,7 @@ func ShowPetForQuiz(hwnd uintptr) bool {
 }
 
 // HidePetAfterQuiz 在测验结束/关闭后调用：解除测验保持；
-// 如果桌宠吸附在边缘且鼠标不在其悬停区域，就动画缩回（否则交给 updateSnapHover 在鼠标离开后收起）。
+// 如果桌宠吸附在边缘且鼠标不在其悬停区域，就动画缩回（否则交给 updateSnapAutoHide 在鼠标离开后收起）。
 func HidePetAfterQuiz(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false

@@ -10,29 +10,30 @@ import (
 )
 
 var (
-	user32                         = syscall.NewLazyDLL("user32.dll")
-	procFindWindowW                = user32.NewProc("FindWindowW")
-	procGetWindowLongPtrW          = user32.NewProc("GetWindowLongPtrW")
-	procSetWindowLongPtrW          = user32.NewProc("SetWindowLongPtrW")
-	procCallWindowProcW            = user32.NewProc("CallWindowProcW")
-	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
-	procGetWindowRect              = user32.NewProc("GetWindowRect")
-	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
-	procGetCursorPos               = user32.NewProc("GetCursorPos")
-	procClientToScreen             = user32.NewProc("ClientToScreen")
-	procGetAsyncKeyState           = user32.NewProc("GetAsyncKeyState")
-	procGetForegroundWindow        = user32.NewProc("GetForegroundWindow")
-	procGetWindowThreadProcessID   = user32.NewProc("GetWindowThreadProcessId")
-	procAttachThreadInput          = user32.NewProc("AttachThreadInput")
-	procBringWindowToTop           = user32.NewProc("BringWindowToTop")
-	procGetCurrentThreadID         = kernel32.NewProc("GetCurrentThreadId")
-	procGetCurrentProcessID        = kernel32.NewProc("GetCurrentProcessId")
-	procSetWindowPos               = user32.NewProc("SetWindowPos")
-	procMonitorFromWindow          = user32.NewProc("MonitorFromWindow")
-	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
-	procShowWindow                 = user32.NewProc("ShowWindow")
-	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
-	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
+	user32                            = syscall.NewLazyDLL("user32.dll")
+	procFindWindowW                   = user32.NewProc("FindWindowW")
+	procGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW             = user32.NewProc("SetWindowLongPtrW")
+	procCallWindowProcW               = user32.NewProc("CallWindowProcW")
+	procDefWindowProcW                = user32.NewProc("DefWindowProcW")
+	procGetWindowRect                 = user32.NewProc("GetWindowRect")
+	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
+	procGetCursorPos                  = user32.NewProc("GetCursorPos")
+	procClientToScreen                = user32.NewProc("ClientToScreen")
+	procGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
+	procGetForegroundWindow           = user32.NewProc("GetForegroundWindow")
+	procGetWindowThreadProcessID      = user32.NewProc("GetWindowThreadProcessId")
+	procAttachThreadInput             = user32.NewProc("AttachThreadInput")
+	procBringWindowToTop              = user32.NewProc("BringWindowToTop")
+	procGetCurrentThreadID            = kernel32.NewProc("GetCurrentThreadId")
+	procGetCurrentProcessID           = kernel32.NewProc("GetCurrentProcessId")
+	procSetWindowPos                  = user32.NewProc("SetWindowPos")
+	procMonitorFromWindow             = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
+	procShowWindow                    = user32.NewProc("ShowWindow")
+	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
+	procSetWindowCompositionAttribute = user32.NewProc("SetWindowCompositionAttribute")
+	procSetLayeredWindowAttributes    = user32.NewProc("SetLayeredWindowAttributes")
 )
 
 const (
@@ -48,14 +49,19 @@ const (
 	vkLButton = 0x01
 	vkRButton = 0x02
 
-	// SetLayeredWindowAttributes 标志：把纯黑背景当作透明/鼠标穿透区域。
-	lwaColorKey = 0x00000001
-	lwaAlpha    = 0x00000002
+	// SetWindowCompositionAttribute：关闭 WindowIsTranslucent 在 Windows 10 上附加的模糊背景。
+	wcaAccentPolicy = 19
+	accentDisabled  = 0
 
-	swpNoSize     = 0x0001
-	swpNoZOrder   = 0x0004
-	swpNoActivate = 0x0010
-	hwndTopmost   = ^uintptr(0)
+	// SetLayeredWindowAttributes：让整扇分层窗口以完全透明的方式参与鼠标穿透。
+	lwaAlpha = 0x00000002
+
+	swpNoMove       = 0x0002
+	swpNoSize       = 0x0001
+	swpNoZOrder     = 0x0004
+	swpNoActivate   = 0x0010
+	swpFrameChanged = 0x0020
+	hwndTopmost     = ^uintptr(0)
 
 	monitorDefaultToNearest = 0x00000002
 	swRestore               = 9

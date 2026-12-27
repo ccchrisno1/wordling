@@ -8,7 +8,7 @@ const ActionPlayerScript = preload("res://scripts/action_player.gd")
 const VIEW_W := 280.0
 const VIEW_H := 300.0
 ## 身体矩形 = 待机时含尾巴在内的完整可见范围（贴边露出的 28px 因此是身体边缘而不是伸出的手臂，
-## 悬停展开时右侧手臂/尾巴也能完整显示在屏幕内）。与 Go 侧 pet_manager.go 的常量保持一致。
+## 点击展开时右侧手臂/尾巴也能完整显示在屏幕内）。与 Go 侧 pet_manager.go 的常量保持一致。
 const BODY_RECT := [72.0, 92.0, 168.0, 176.0]
 const PET_ID := "tuanzi"
 

@@ -36,7 +36,7 @@ export_presets.cfg         # Windows 导出预设（内嵌 PCK，输出 ../build
 ## 测试
 
 ```powershell
-# 动作执行器无头测试（24 项）
+# 动作执行器无头测试（28 项）
 & 'C:\Users\liu\Soft\Godot\Godot_v4.4.1-stable_win64_console.exe' --headless --path godot-pet --script res://tests/test_actions.gd
 ```
 

@@ -74,7 +74,8 @@ func runPetWindow(assets fs.FS, app *App) {
 		OnShutdown:       app.shutdown,
 		Windows: &windows.Options{
 			WebviewIsTransparent:              true,
-			WindowIsTranslucent:               false,
+			WindowIsTranslucent:               true,
+			BackdropType:                      windows.None,
 			DisableWindowIcon:                 true,
 			DisableFramelessWindowDecorations: true,
 		},

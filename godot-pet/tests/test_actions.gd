@@ -91,5 +91,10 @@ func _initialize() -> void:
 	player.update(0.1)
 	check("interrupted queue does not run", finished.has("a6") and not finished.has("a4") and not finished.has("a5"))
 
+	# 内置动作在加载时已验证，play_builtin 不应再验证一次（否则带 position 的动作会被拒绝）
+	for builtin_name in ["greet", "celebrate", "oops", "grabbed"]:
+		var played: bool = player.play_builtin(builtin_name, true)
+		check("builtin plays: " + builtin_name, played and player.is_playing() and str(player.current.get("id", "")) == builtin_name)
+
 	print("RESULT failures=", failures)
 	quit(1 if failures > 0 else 0)

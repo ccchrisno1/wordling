@@ -18,11 +18,12 @@ func FindWindowByPID(pid uint32) uintptr                                        
 func GetClientMetrics(hwnd uintptr) (w, h, originX, originY int32, ok bool) {
 	return 0, 0, 0, 0, false
 }
-func MakeWindowColorKeyTransparent(hwnd uintptr)  {}
-func SetWindowTopmostAt(hwnd uintptr, x, y int32) {}
-func WorkAreaForWindow(hwnd uintptr) (Rect, bool) { return Rect{}, false }
-func PetBodyRectScreen(hwnd uintptr) (Rect, bool) { return Rect{}, false }
-func IsPetSnapHidden() bool                       { return false }
+func ClearWindowBackdrop(hwnd uintptr)                    {}
+func SetWindowPassThrough(hwnd uintptr, passThrough bool) {}
+func SetWindowTopmostAt(hwnd uintptr, x, y int32)         {}
+func WorkAreaForWindow(hwnd uintptr) (Rect, bool)         { return Rect{}, false }
+func PetBodyRectScreen(hwnd uintptr) (Rect, bool)         { return Rect{}, false }
+func IsPetSnapHidden() bool                               { return false }
 
 func MainWindowHandle() uintptr                     { return 0 }
 func GetDPIScale(hwnd uintptr) float64              { return 1 }

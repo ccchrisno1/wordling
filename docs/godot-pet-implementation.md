@@ -1,7 +1,7 @@
 # wordling 桌宠升级最终实施文档
 
 > 版本：v1.0（2026-12-27）  
-> 状态：待执行（Phase 0 验证通过后进入开发）  
+> 状态：已实施（Phase 0–3 核心完成；下文保留架构设计与计划作为参考）  
 > 适用仓库：`wordling`（Windows 桌面端）  
 > 关联文档：[`godot-pet/README.md`](../godot-pet/README.md)（Godot 工程结构、运行、测试与动作 DSL 速查）、主 [`README.md`](../README.md)
 
@@ -25,21 +25,32 @@
   答题卡、快速添加卡、气泡、表情逻辑保留并迁移到新窗口模型。
 - **清理**：按用户决定删除原小黑猫/大笑奶龙精灵图宠物、`pets.go`/`petConfig.js`/`sprite.js` 与“更换宠物”子菜单；
   设置页桌宠名改为“团子”。
-- **测试**：Go 全部测试通过（含 `internal/actions` 与 `pet_manager_test.go`）；Godot 无头动作测试 24 项通过；
+- **测试**：Go 全部测试通过（含 `internal/actions` 与 `pet_manager_test.go`）；Godot 无头动作测试 28 项通过；
   前端卡片/对话 UI 无头浏览器验证 25 项通过；真实启动验证：Godot 子进程连接、窗口句柄自动跟随重建、停靠右边缘、
   触发“开始复习”后桌宠滑入测验位置、卡片窗口定位到桌宠身体正上方（屏幕物理像素对齐）。
 
-**体验修复（2026-12-27 第二轮）**
+**体验修复（2026-12-27 第二轮，含第三轮修正）**
 
-- **卡片/对话窗口黑底**：Wails 的 `WebviewIsTransparent` 只让 WebView2 背景透明，露出的仍是 Wails 窗口的黑色背景画刷；
-  现把卡片窗口设为分层窗口（`WS_EX_LAYERED` + `SetLayeredWindowAttributes` 纯黑颜色键），卡片/气泡之外的像素真正透明并自动鼠标穿透，不再需要手动切 `WS_EX_TRANSPARENT`；
-  实测卡片外区域与桌面壁纸像素一致。UI 颜色不使用纯黑（`#000000`）。
+- **卡片/对话窗口透明且可交互**：Wails 的 `WebviewIsTransparent` 只让 WebView2 背景透明，露出的仍是黑色宿主背景画刷。
+  曾尝试颜色键分层窗口（`WS_EX_LAYERED` + `SetLayeredWindowAttributes` 纯黑键），但实测带 WebView2 的分层窗口会被系统整体跳过命中，
+  卡片输入框也无法点击，已弃用。最终方案：
+  - 卡片窗口以 `WindowIsTranslucent: true` + `BackdropType: None` 创建（带 `WS_EX_NOREDIRECTIONBITMAP`，正常参与命中测试），
+    并在启动时调用 `SetWindowCompositionAttribute(WCA_ACCENT_POLICY, ACCENT_DISABLED)` 清除 Windows 10 附带的模糊背景；透明像素直接露出桌面。
+  - 没有卡片/对话时用 `WS_EX_LAYERED | WS_EX_TRANSPARENT` + `SetLayeredWindowAttributes(LWA_ALPHA)` 让整窗鼠标穿透；
+    卡片/对话显示时移除分层与穿透，恢复输入框、按钮与文字选择的正常交互。
+  - 实测：输入框可聚焦并键入文字、按钮可点击；无卡片时点击空白区域会落到下层窗口；气泡/表情在穿透态仍正常渲染。
 - **贴边露出手臂 / 展开时右手被裁**：待机手臂收拢到身体轮廓内（-30°/+30°），身体矩形从 142×164 扩为 168×176（含尾巴与整只右臂）；
-  贴边隐藏时只露出身体左侧一小条，不再是一条孤立手臂；悬停展开时窗口按新矩形定位，右手与尾巴完整显示在屏幕内。
+  贴边隐藏时只露出身体左侧一小条，不再是一条孤立手臂；展开时窗口按新矩形定位，右手与尾巴完整显示在屏幕内。
+- **鼠标悬停不再自动弹出**：`updateSnapHover` 改为 `updateSnapAutoHide`，只负责鼠标离开约 0.3 秒后缩回；
+  缩在边缘时必须左键点击露出的身体才会调用 `revealSnapEdge` 滑出（点击只负责展开，不额外触发表情；完整显示后的点击才触发摸头反馈）。
+  勿扰模式期间仍可由用户左键手动展开。
 - **右键菜单不自动关闭**：右键桌宠时前台窗口属于 wordling-pet 子进程，原先对卡片窗口直接 `SetForegroundWindow` 会失败，导致 `TrackPopupMenu` 的宿主不是前台窗口；
   现改为 `forceForegroundWindow`（`AttachThreadInput` + `SetForegroundWindow`），实测菜单弹出后卡片窗口即前台窗口，点击菜单外或 `WM_CANCELMODE` 可正常关闭。
 - **清理残留的 Wails 命中测试**：`petWndProc` 不再对卡片窗口处理 `WM_NCHITTEST`（那会使卡片区域被误判为穿透、无法点击输入框）；
   同时删除未再使用的 `EnableHitTest/DisableHitTest/SetWindowClickThrough` 等死代码，Go 侧桌宠代码拆分为 `pet_manager.go`（进程/窗口）、`pet_ipc.go`（WebSocket/状态/动作）、`pet_bridge.go`（卡片跟随/App 绑定）。
+- **内置动作被二次校验拒绝**：`play_builtin` 曾把加载时已验证的动作再交给 `validate_action`，已验证的 `position` 已变成 `Vector2`，
+  会被再次校验判为非法，导致打招呼/庆祝等内置动作不播放。现拆出 `_play_validated` 供 `play_action` 与 `play_builtin` 共用，
+  并新增 4 项内置动作播放测试（Godot 无头测试共 28 项通过）。
 
 暂缓/未做的部分（按用户决定）：
 
@@ -66,7 +77,7 @@
 wordling 目前是 **Wails v2（Go） + Vue 3 + Vite** 的桌宠单词抽查软件，已上线/可用能力包括：
 
 - 艾宾浩斯复习计划、到期分组答题、判分、单词库管理、快速添加、全局快捷键、勿扰模式/游戏检测、托盘、自动更新、设置窗口；
-- 桌宠窗口：一扇 320×480 的透明、无边框、置顶 Wails 窗口，**宠物画布、答题卡、快速添加卡都在同一扇窗口里**；Go 侧约 1600 行 Win32 代码负责贴边隐藏/悬停滑出/缩回、拖动、命中测试与点击穿透、托盘与原生菜单（见 [`internal/platform`](../internal/platform)）；
+- 桌宠窗口（升级前的旧实现）：一扇 320×480 的透明、无边框、置顶 Wails 窗口，**宠物画布、答题卡、快速添加卡都在同一扇窗口里**；Go 侧约 1600 行 Win32 代码负责贴边隐藏/滑出/缩回、拖动、命中测试与点击穿透、托盘与原生菜单（见 [`internal/platform`](../internal/platform)）；升级后的 Godot 子进程 + 卡片窗口双窗口模型见上文“实施进展”。
 - 桌宠形象：此前使用 Codex Pet 网格精灵图（“小黑猫”和“大笑奶龙”），现已按用户决定删除，改用 Godot 4 程序绘制的 2D 桌宠“团子”。
 
 现有问题：
@@ -111,7 +122,7 @@ wordling 目前是 **Wails v2（Go） + Vue 3 + Vite** 的桌宠单词抽查软�
 | 编号 | 标准 |
 |---|---|
 | S1 | 新 2D 骨骼桌宠在桌面常驻，待机有呼吸、眨眼、尾巴延迟摆动、鼠标轻微注视；视觉明显优于现有精灵图逐帧动画 |
-| S2 | 桌宠窗口可拖动、贴边隐藏、悬停滑出、缩回；答题卡窗口始终位于桌宠上方并跟随移动，**不能单独拖动**；拖动、滑出过程无错位/抖动 |
+| S2 | 桌宠窗口可拖动、贴边隐藏、左键点击滑出、缩回；答题卡窗口始终位于桌宠上方并跟随移动，**不能单独拖动**；拖动、滑出过程无错位/抖动 |
 | S3 | 现有全部复习/快速添加/设置/热键/托盘/换宠/更新功能无回归（自动化测试 + 手工矩阵通过） |
 | S4 | 对宠物说一句话，宠物在约定时间内（思考动画立即出现，回复通常 ≤4 秒，8 秒超时降级）给出回复并播放由 LLM 生成、且经过校验的自定义动作 |
 | S5 | 主动聊天按设定触发，遵守勿扰模式/游戏检测/频率上限，可关闭；断网、Serverless 报错、模型输出不合法时自动回退到本地预置回复/动作 |
@@ -409,7 +420,7 @@ Content-Type: application/json
 |---|---|---|---|---|
 | P0-1 | Godot 版本与导出环境 | 安装/锁定 Godot 4.5+（或决定先用 4.4.1 并记录）；安装对应导出模板；导出最简透明置顶窗口 exe（borderless、transparent、always_on_top、no_focus、per-pixel transparency、Compatibility、low_processor_mode）；关闭编辑器 Game Embedding 运行；记录 exe 体积、内存、空闲 CPU、启动时间、混合显卡/多屏/DPI 表现 | AI+你（你只需在需要时点几下/确认） | 1 |
 | P0-2 | 本地 WS 通道 | Go 监听 `127.0.0.1:0`、生成 token、启动 Godot 子进程、首帧 `hello` 鉴权、`ping/pong`、子进程退出/父子级联、断线重连；demo 往返 1000 次延迟统计 | AI | 1 |
-| P0-3 | 双窗口编排原型 | Go 通过 PID 找 Godot HWND；设置 both windows 置顶/无任务栏；卡片窗 owner=宠物窗；实现：拖动宠物（卡片跟随）、贴边隐藏、悬停滑出、卡片定位在宠物上方、点击穿透/身体热区；在 100%/125%/150% DPI 与双屏下录屏验证 | AI+你（实机确认） | 1.5 |
+| P0-3 | 双窗口编排原型 | Go 通过 PID 找 Godot HWND；设置 both windows 置顶/无任务栏；卡片窗 owner=宠物窗；实现：拖动宠物（卡片跟随）、贴边隐藏、左键点击滑出、卡片定位在宠物上方、点击穿透/身体热区；在 100%/125%/150% DPI 与双屏下录屏验证 | AI+你（实机确认） | 1.5 |
 | P0-4 | 动作 DSL 最小闭环 | 临时 2D 分层木偶（程序生成占位素材）+ Godot `ActionPlayer` 执行一份 JSON 动作（挥手/跳）+ 基础 idle 呼吸眨眼；测事件到首帧延迟 | AI | 1 |
 | P0-5 | Serverless/LLM 链路验证 | 选定云函数平台与模型供应商（或先用本地 mock）；最小函数返回 `{reply, actions}`；测 10 次真实调用的延迟/成本/结构合规率；域名/HTTPS/密钥管理方式确定 | AI+你（账号/Key/少量费用） | 0.5–1 |
 

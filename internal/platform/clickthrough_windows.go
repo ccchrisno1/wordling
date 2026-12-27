@@ -68,8 +68,8 @@ func InstallPetWindowHook(hwnd uintptr) {
 }
 
 // EnablePetWindowWatcher 为独立的桌宠窗口（Godot 子进程窗口）开启闲置态交互：
-// 透明区穿透、身体区域可点/可拖、右键回调。不子类化目标窗口（跨进程无法替换窗口过程）；
-// 托盘/热键/菜单消息仍由主窗口（卡片窗口）处理。
+// 透明区穿透、身体区域可点/可拖、右键回调；缩在边缘时左键点击露出的身体会滑出。
+// 不子类化目标窗口（跨进程无法替换窗口过程）；托盘/热键/菜单消息仍由主窗口（卡片窗口）处理。
 func EnablePetWindowWatcher(hwnd uintptr, onClick, onContextMenu, onDragStart, onDragEnd func()) {
 	if hwnd == 0 {
 		return
@@ -177,7 +177,7 @@ func rightButtonDown() bool {
 	return (r & 0x8000) != 0
 }
 
-// startInteractWatcher 启动轮询：透明区切换、拖动、点击摸头、右键菜单、边缘悬停。
+// startInteractWatcher 启动轮询：透明区切换、拖动、点击（露出的桌宠点击滑出）、右键菜单。
 func startInteractWatcher(hwnd uintptr) {
 	hitMu.Lock()
 	if interactRunning {
@@ -276,10 +276,15 @@ func tickInteract(hwnd uintptr) {
 				dx := cp.X - pressStart.X
 				dy := cp.Y - pressStart.Y
 				if abs32(dx) <= tapMoveSlop && abs32(dy) <= tapMoveSlop {
+					// 缩在边缘时，左键点击露出的身体只负责把桌宠滑出来，不额外触发表情；
+					// 完整显示时的左键点击才当作摸头/互动。
 					hitMu.Lock()
+					revealOnClick := snapHidden
 					cb := clickCb
 					hitMu.Unlock()
-					if cb != nil {
+					if revealOnClick {
+						revealSnapEdge(hwnd)
+					} else if cb != nil {
 						cb()
 					}
 				}
@@ -298,7 +303,7 @@ func tickInteract(hwnd uintptr) {
 	}
 
 	if !snappedThisTick {
-		updateSnapHover(hwnd, cp, over, dragActive)
+		updateSnapAutoHide(hwnd, cp, dragActive)
 	}
 	if !dragActive {
 		setTransparent(hwnd, !over)
