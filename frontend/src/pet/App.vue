@@ -236,7 +236,8 @@ function onCompositionEnd() {
   answer.composing = false
 }
 
-// submitAnswer 提交当前答案；题目已变化时丢弃结果，答对进入下一题，答错显示答案和详情入口。
+// submitAnswer 提交当前答案；题目已变化时丢弃结果。答对后保留桌宠在桌外展示正反馈，
+// 等下一题切出或整组结束后再同步卡片状态；答错则保留卡片并显示答案和详情入口。
 async function submitAnswer() {
   if (!backend || answer.locked) return
 
@@ -281,18 +282,20 @@ async function submitAnswer() {
       showSpeech(praises[Math.floor(Math.random() * praises.length)])
     }
     quiz.visible = false
-    syncCard()
     clearTimeout(nextTimer)
     nextTimer = setTimeout(async () => {
+      let hasNext = false
       try {
-        const hasNext = await backend.NextQuizWord()
-        if (!hasNext) setTimeout(notifyQuizDismissed, 250)
+        hasNext = await backend.NextQuizWord()
       } catch (error) {
         console.warn('切换到下一个单词失败', error)
+      }
+      if (!hasNext) {
+        syncCard()
         setTimeout(notifyQuizDismissed, 250)
       }
     }, result.fuzzy ? 1900 : 1000)
-    returnToRestAfter(1800, 'happy')
+    returnToRestAfter(result.fuzzy ? 2500 : 1800, 'happy')
     return
   }
 
