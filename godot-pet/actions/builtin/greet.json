@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "id": "greet",
+  "name": "打招呼",
+  "durationMs": 1000,
+  "tracks": [
+    { "target": "bone/arm_r", "property": "rotation", "keys": [
+      { "t": 0, "value": -48 },
+      { "t": 150, "value": -143, "easing": "easeOutBack" },
+      { "t": 300, "value": -118 },
+      { "t": 450, "value": -143 },
+      { "t": 600, "value": -118 },
+      { "t": 750, "value": -143 },
+      { "t": 900, "value": -48, "easing": "easeInOutCubic" }
+    ] },
+    { "target": "face", "property": "expression", "keys": [
+      { "t": 0, "value": "happy" },
+      { "t": 850, "value": "idle" }
+    ] },
+    { "target": "root", "property": "position", "keys": [
+      { "t": 0, "value": [0, 0] },
+      { "t": 110, "value": [0, -10], "easing": "easeOutQuad" },
+      { "t": 220, "value": [0, 0], "easing": "easeInQuad" },
+      { "t": 330, "value": [0, -8], "easing": "easeOutQuad" },
+      { "t": 440, "value": [0, 0] }
+    ] },
+    { "target": "bone/tail", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 250, "value": 14 },
+      { "t": 500, "value": -12 },
+      { "t": 750, "value": 10 },
+      { "t": 1000, "value": 0 }
+    ] },
+    { "target": "fx", "property": "emit", "atMs": 200, "preset": "sparkles" }
+  ]
+}

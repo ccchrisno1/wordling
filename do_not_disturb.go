@@ -86,7 +86,7 @@ func (a *App) applyDoNotDisturbState(manualEnabled, gameDetected bool) {
 	}
 
 	platform.SetDoNotDisturbMenuState(nextState.active, nextState.gameDetected)
-	platform.SetDoNotDisturb(platform.MainWindowHandle(), nextState.active)
+	platform.SetDoNotDisturb(a.petWindowHandle(), nextState.active)
 	if nextState.active {
 		// 开启勿扰时收起当前答题卡；未完成的单词保持到期状态，关闭勿扰后会重新进入待复习。
 		a.mu.Lock()

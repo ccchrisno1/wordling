@@ -17,60 +17,36 @@ const (
 var (
 	hitMu         sync.Mutex
 	origProc      uintptr
-	subclassed    bool
-	hitTestActive bool // 闲置态命中测试开关；子类化始终保留以处理右键菜单消息
+	subclassed    bool // 主窗口（卡片窗口）是否已安装子类化，用于接收托盘/热键/菜单消息
 	petRect       Rect
 	rectValid     bool
 	clickCb       func()
+	contextMenuCb func()
+	dragStartCb   func()
+	dragEndCb     func()
 
 	lastTransparent bool // 上一次穿透状态，避免重复 SetWindowLong
+	interactHwnd    uintptr
 	interactStop    chan struct{}
 	interactDone    chan struct{}
 	interactRunning bool
 
 	// 拖动/点击状态，只在轮询 goroutine 内读写。
-	pressArmed  bool
-	dragActive  bool
-	pressStart  point
-	dragLastCur point
+	pressArmed   bool
+	dragActive   bool
+	rightPressed bool
+	pressStart   point
+	dragLastCur  point
 )
 
-// EnableHitTest 开启闲置态交互：宠物身上可点可拖，透明区域穿透到桌面。
-func EnableHitTest(hwnd uintptr, onClick func()) {
-	hitMu.Lock()
-	clickCb = onClick
-	hitMu.Unlock()
-
-	if hwnd == 0 {
-		hwnd = MainWindowHandle()
-	}
-	if hwnd == 0 {
-		logWarnf("EnableHitTest: 找不到窗口")
-		return
-	}
-
-	hitMu.Lock()
-	hitTestActive = true
-	hitMu.Unlock()
-
-	ex, _, _ := procGetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle))
-	ex |= uintptr(wsExLayered | wsExTransparent)
-	procSetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle), ex)
-	lastTransparent = true
-
-	ensurePetSubclass(hwnd)
-
-	startInteractWatcher(hwnd)
-}
-
-// ensurePetSubclass 给桌宠窗口安装一次子类化窗口过程。
+// ensurePetSubclass 给主窗口（卡片窗口）安装一次子类化窗口过程。
 // 托盘、右键菜单和全局快捷键都依赖它接收原生窗口消息。
 func ensurePetSubclass(hwnd uintptr) {
 	if hwnd == 0 {
 		hwnd = MainWindowHandle()
 	}
 	if hwnd == 0 {
-		logWarnf("安装桌宠窗口子类化失败: 找不到窗口")
+		logWarnf("安装主窗口子类化失败: 找不到窗口")
 		return
 	}
 
@@ -83,38 +59,65 @@ func ensurePetSubclass(hwnd uintptr) {
 	r, _, _ := procSetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlWndProc), cb)
 	origProc = uintptr(r)
 	subclassed = true
-	logInfof("已子类化桌宠窗口过程，原 WNDPROC=0x%X", uintptr(r))
+	logInfof("已子类化主窗口过程，原 WNDPROC=0x%X", uintptr(r))
 }
 
-// InstallPetWindowHook 只安装窗口子类化，不启用宠物热区命中测试。
-// 桌宠进程启动时提前调用，确保托盘消息和全局快捷键消息不会在子类化之前丢失。
+// InstallPetWindowHook 只安装窗口子类化。主窗口启动时提前调用，确保托盘消息和全局快捷键消息不会丢失。
 func InstallPetWindowHook(hwnd uintptr) {
 	ensurePetSubclass(hwnd)
 }
 
-// DisableHitTest 关闭闲置态交互，让整扇窗口可交互（弹测验卡时使用）。
-func DisableHitTest() {
-	stopInteractWatcher()
-
-	hwnd := MainWindowHandle()
+// EnablePetWindowWatcher 为独立的桌宠窗口（Godot 子进程窗口）开启闲置态交互：
+// 透明区穿透、身体区域可点/可拖、右键回调。不子类化目标窗口（跨进程无法替换窗口过程）；
+// 托盘/热键/菜单消息仍由主窗口（卡片窗口）处理。
+func EnablePetWindowWatcher(hwnd uintptr, onClick, onContextMenu, onDragStart, onDragEnd func()) {
+	if hwnd == 0 {
+		return
+	}
 	hitMu.Lock()
-	// 不恢复原 WNDPROC：保留子类化以便测验卡显示时也能弹出右键菜单。
-	hitTestActive = false
-	rectValid = false
+	clickCb = onClick
+	contextMenuCb = onContextMenu
+	dragStartCb = onDragStart
+	dragEndCb = onDragEnd
+	rightPressed = false
 	pressArmed = false
 	dragActive = false
 	hitMu.Unlock()
 
-	if hwnd == 0 {
-		return
-	}
 	ex, _, _ := procGetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle))
-	ex &^= uintptr(wsExTransparent)
+	ex |= uintptr(wsExLayered | wsExTransparent)
 	procSetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle), ex)
-	lastTransparent = false
+	hitMu.Lock()
+	lastTransparent = true
+	hitMu.Unlock()
+
+	startInteractWatcher(hwnd)
 }
 
-// UpdatePetRect 接收前端上报的宠物矩形（客户区物理像素）。
+// DisablePetWindowWatcher 停止桌宠窗口轮询并清理样式与回调（重启/退出时调用）。
+func DisablePetWindowWatcher() {
+	stopInteractWatcher()
+	hitMu.Lock()
+	hwnd := interactHwnd
+	interactHwnd = 0
+	clickCb = nil
+	contextMenuCb = nil
+	dragStartCb = nil
+	dragEndCb = nil
+	rectValid = false
+	pressArmed = false
+	dragActive = false
+	rightPressed = false
+	lastTransparent = false
+	hitMu.Unlock()
+	if hwnd != 0 {
+		ex, _, _ := procGetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle))
+		ex &^= uintptr(wsExTransparent)
+		procSetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle), ex)
+	}
+}
+
+// UpdatePetRect 接收桌宠窗口上报的身体矩形（相对其客户区的物理像素）。
 func UpdatePetRect(r Rect) {
 	hitMu.Lock()
 	petRect = r
@@ -147,7 +150,7 @@ func inPetScreen(sx, sy int32, pr Rect) bool {
 	return sx >= pr.Left-pad && sx <= pr.Right+pad && sy >= pr.Top-pad && sy <= pr.Bottom+pad
 }
 
-// setTransparent 切换整窗鼠标穿透；只在状态变化时调用 SetWindowLongPtr。
+// setTransparent 切换桌宠窗口的鼠标穿透；只在状态变化时调用 SetWindowLongPtr。
 func setTransparent(hwnd uintptr, transparent bool) {
 	if hwnd == 0 || transparent == lastTransparent {
 		return
@@ -168,7 +171,13 @@ func leftButtonDown() bool {
 	return (r & 0x8000) != 0
 }
 
-// startInteractWatcher 启动轮询：透明区切换、拖动、点击摸头、边缘悬停。
+// rightButtonDown 读取右键当前是否按下。
+func rightButtonDown() bool {
+	r, _, _ := procGetAsyncKeyState.Call(uintptr(vkRButton))
+	return (r & 0x8000) != 0
+}
+
+// startInteractWatcher 启动轮询：透明区切换、拖动、点击摸头、右键菜单、边缘悬停。
 func startInteractWatcher(hwnd uintptr) {
 	hitMu.Lock()
 	if interactRunning {
@@ -176,6 +185,7 @@ func startInteractWatcher(hwnd uintptr) {
 		return
 	}
 	interactRunning = true
+	interactHwnd = hwnd
 	interactStop = make(chan struct{})
 	stop := interactStop
 	done := make(chan struct{})
@@ -207,6 +217,23 @@ func tickInteract(hwnd uintptr) {
 	down := leftButtonDown()
 	snappedThisTick := false
 
+	// 右键：在身体上按下并松开后触发回调（弹原生菜单）。
+	if rightButtonDown() {
+		if !rightPressed && over {
+			hitMu.Lock()
+			rightPressed = true
+			hitMu.Unlock()
+		}
+	} else if rightPressed {
+		hitMu.Lock()
+		rightPressed = false
+		cb := contextMenuCb
+		hitMu.Unlock()
+		if over && cb != nil {
+			go cb()
+		}
+	}
+
 	if down {
 		if !pressArmed {
 			if over {
@@ -223,6 +250,12 @@ func tickInteract(hwnd uintptr) {
 					dragActive = true
 					clearSnapForDrag()
 					setTransparent(hwnd, false)
+					hitMu.Lock()
+					cb := dragStartCb
+					hitMu.Unlock()
+					if cb != nil {
+						go cb()
+					}
 					logf("拖动开始: 位移超阈值 %d,%d", dx, dy)
 				}
 			}
@@ -233,8 +266,10 @@ func tickInteract(hwnd uintptr) {
 			}
 		}
 	} else {
+		wasDragging := false
 		if pressArmed {
 			if dragActive {
+				wasDragging = true
 				snapAfterDrag(hwnd)
 				snappedThisTick = true
 			} else {
@@ -252,6 +287,14 @@ func tickInteract(hwnd uintptr) {
 		}
 		pressArmed = false
 		dragActive = false
+		if wasDragging {
+			hitMu.Lock()
+			cb := dragEndCb
+			hitMu.Unlock()
+			if cb != nil {
+				go cb()
+			}
+		}
 	}
 
 	if !snappedThisTick {
@@ -276,6 +319,7 @@ func stopInteractWatcher() {
 	interactRunning = false
 	interactStop = nil
 	interactDone = nil
+	interactHwnd = 0
 	hitMu.Unlock()
 	if stop != nil {
 		close(stop)
@@ -300,34 +344,8 @@ func petWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	}
 
 	hitMu.Lock()
-	active := hitTestActive
 	op := origProc
 	hitMu.Unlock()
-
-	if active {
-		switch msg {
-		case wmNCHitTest:
-			// 宠物区返回 HTCAPTION 以吞掉点击并显示小手；拖动由轮询负责。
-			x := int32(int16(lparam & 0xFFFF))
-			y := int32(int16((lparam >> 16) & 0xFFFF))
-			prs, ok := petRectScreen(hwnd)
-			if ok && inPetScreen(x, y, prs) {
-				return htCaption
-			}
-			return uintPtrFromInt32(-1) // HTTRANSPARENT
-		case wmSetCursor:
-			if int32(lparam&0xFFFF) == htCaption {
-				hc, _, _ := procLoadCursorW.Call(0, uintptr(idcHand))
-				procSetCursor.Call(hc)
-				return 1
-			}
-		case wmNCLButtonDown:
-			if int32(wparam) == htCaption {
-				return 0
-			}
-		}
-	}
-
 	if op != 0 {
 		r, _, _ := procCallWindowProcW.Call(op, hwnd, uintptr(msg), wparam, lparam)
 		return r

@@ -22,7 +22,7 @@ const overview = reactive({
   masteredWords: 0,
   nextReviewAt: 0,
   dueWords: 0,
-  petName: 'Haru',
+  petName: '团子',
 })
 const toast = reactive({ visible: false, text: '', kind: 'ok' })
 let timer = null
@@ -52,7 +52,7 @@ async function loadPlan() {
     overview.masteredWords = Number(data && data.masteredWords) || 0
     overview.nextReviewAt = Number(data && data.nextReviewAt) || 0
     overview.dueWords = Number(data && data.dueWords) || 0
-    overview.petName = (data && data.petName) || 'Haru'
+    overview.petName = (data && data.petName) || '团子'
   } catch (error) {
     console.warn('读取复习计划失败', error)
     showToast('读取复习计划失败：' + errorText(error), 'error')

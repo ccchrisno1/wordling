@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "id": "oops",
+  "name": "答错/难过",
+  "durationMs": 1000,
+  "tracks": [
+    { "target": "root", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 120, "value": -7 },
+      { "t": 280, "value": 7 },
+      { "t": 440, "value": -6 },
+      { "t": 600, "value": 6 },
+      { "t": 760, "value": 0 }
+    ] },
+    { "target": "root", "property": "position", "keys": [
+      { "t": 0, "value": [0, 0] },
+      { "t": 160, "value": [0, 5], "easing": "easeOutQuad" },
+      { "t": 840, "value": [0, 5] },
+      { "t": 1000, "value": [0, 0] }
+    ] },
+    { "target": "bone/ear_l", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 160, "value": 32, "easing": "easeOutQuad" },
+      { "t": 850, "value": 32 },
+      { "t": 1000, "value": 0 }
+    ] },
+    { "target": "bone/ear_r", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 160, "value": -32, "easing": "easeOutQuad" },
+      { "t": 850, "value": -32 },
+      { "t": 1000, "value": 0 }
+    ] },
+    { "target": "face", "property": "expression", "keys": [
+      { "t": 0, "value": "sad" },
+      { "t": 900, "value": "idle" }
+    ] },
+    { "target": "fx", "property": "emit", "atMs": 220, "preset": "sweat" }
+  ]
+}

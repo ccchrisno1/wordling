@@ -1,25 +1,18 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 import { backend, cancelSpeech, errorText, onEvent, speak } from '../shared/wails'
-import { createAvatar } from './live2d'
+import ChatPanel from './components/ChatPanel.vue'
 import { readQuiz, readResult } from './quiz'
 import { emptyDict, formOf, readEntry } from './quickAdd'
 
-const faceEl = ref(null)
-const canvasEl = ref(null)
 const answerEl = ref(null)
 const quickWordEl = ref(null)
 const quickTranslationEl = ref(null)
+const chatPanelEl = ref(null)
 
+// 当前业务状态只用于驱动 Go 侧的 Godot 桌宠基础状态（idle/excited/review/happy/sad…）。
 const petState = ref('idle')
-const avatarReady = ref(false)
-let avatar = null
-
-const petClasses = computed(() => [
-  `pet--${petState.value}`,
-  { 'pet--live2d': avatarReady.value },
-])
 
 const emote = reactive({ visible: false, icon: '', key: 0 })
 const speech = reactive({ visible: false, text: '', key: 0 })
@@ -66,6 +59,14 @@ const quickAdd = reactive({
   session: 0,
 })
 
+const chat = reactive({
+  visible: false,
+  sending: false,
+  messages: [],
+})
+
+const CHAT_WELCOME = '你好呀，我是团子！想看我做什么动作？试试输入“转个圈”“跳一下”“挥挥手”，或者点下面的小标签。'
+
 let emoteTimer = null
 let speechTimer = null
 let stateTimer = null
@@ -74,39 +75,40 @@ let focusTimer = null
 let nextTimer = null
 let dismissTimer = null
 let wordFocusTimer = null
-let rectTimer = null
-let rectWarmups = []
 let offs = []
 
-// syncInteraction 根据测验卡和快速添加卡是否显示，切换桌宠的点击穿透。
-function syncInteraction() {
-  if (!backend || !backend.SetClickThrough) return Promise.resolve()
-  return Promise.resolve(backend.SetClickThrough(!quiz.visible && !quickAdd.visible))
-    .catch((error) => console.warn('同步桌宠交互状态失败', error))
+// syncCard 把当前显示的卡片类型同步给 Go：Go 负责把卡片窗口（本窗口）放到桌宠上方并切换可交互状态。
+function syncCard() {
+  if (!backend) return
+  const kind = quiz.visible ? 'quiz' : quickAdd.visible ? 'quickadd' : chat.visible ? 'chat' : ''
+  try {
+    const result = kind ? backend.ShowPetCard(kind) : backend.HidePetCard()
+    Promise.resolve(result).catch((error) => console.warn('同步卡片窗口失败', error))
+  } catch (error) {
+    console.warn('同步卡片窗口失败', error)
+  }
 }
 
-// initAvatar 创建 Live2D 实例并同步当前宠物状态。
-async function initAvatar() {
-  const instance = await createAvatar({ canvas: canvasEl.value, host: faceEl.value })
-  if (!instance) return
-  avatar = instance
-  avatarReady.value = true
-  avatar.setState(petState.value)
-}
-
-// setPetState 切换宠物表情状态；回 idle 的计时由调用方决定。
+// setPetState 把业务状态发给 Go，由 Go 转发给 Godot 桌宠（基础状态 + 对应内置动作）。
 function setPetState(state) {
   clearTimeout(stateTimer)
   stateTimer = null
   petState.value = state
-  avatar?.setState(state)
+  if (!backend || !backend.SetPetState) return
+  try {
+    Promise.resolve(backend.SetPetState(state)).catch((error) => console.warn('同步桌宠状态失败', error))
+  } catch (error) {
+    console.warn('同步桌宠状态失败', error)
+  }
 }
 
-// returnToIdleAfter 在 delay 毫秒后恢复 idle；期间状态已改变则忽略。
-function returnToIdleAfter(delay, expectedState) {
+// returnToRestAfter 在 delay 毫秒后恢复休息状态：测验卡还开着时进入 review，否则回 idle；
+// 期间状态已改变则忽略。
+function returnToRestAfter(delay, expectedState) {
   clearTimeout(stateTimer)
   stateTimer = setTimeout(() => {
-    if (petState.value === expectedState) setPetState('idle')
+    if (petState.value !== expectedState) return
+    setPetState(quiz.visible ? 'review' : 'idle')
   }, delay)
 }
 
@@ -174,6 +176,7 @@ function onQuizShow(payload = {}) {
   cancelSpeech()
   Object.assign(quiz, view)
   quiz.visible = true
+  if (chat.visible) chat.visible = false
 
   answer.result = null
   answer.locked = false
@@ -188,10 +191,10 @@ function onQuizShow(payload = {}) {
   detail.box = false
   detail.text = ''
 
-  syncInteraction()
+  syncCard()
   setPetState('excited')
   showSpeech(intro)
-  returnToIdleAfter(1600, 'excited')
+  returnToRestAfter(1600, 'excited')
 
   clearTimeout(focusTimer)
   focusTimer = setTimeout(() => answerEl.value?.focus(), 300)
@@ -210,8 +213,8 @@ function onQuizCancel() {
   answer.submitDisabled = false
   answer.skipDisabled = false
   answer.skipText = '稍后'
+  syncCard()
   setPetState('idle')
-  syncInteraction()
   setTimeout(notifyQuizDismissed, 250)
 }
 
@@ -278,7 +281,7 @@ async function submitAnswer() {
       showSpeech(praises[Math.floor(Math.random() * praises.length)])
     }
     quiz.visible = false
-    syncInteraction()
+    syncCard()
     clearTimeout(nextTimer)
     nextTimer = setTimeout(async () => {
       try {
@@ -289,7 +292,7 @@ async function submitAnswer() {
         setTimeout(notifyQuizDismissed, 250)
       }
     }, result.fuzzy ? 1900 : 1000)
-    returnToIdleAfter(1800, 'happy')
+    returnToRestAfter(1800, 'happy')
     return
   }
 
@@ -323,7 +326,7 @@ async function onSkip() {
     answer.submitDisabled = false
     answer.skipDisabled = false
     answer.skipText = '稍后'
-    syncInteraction()
+    syncCard()
     setPetState('idle')
     showSpeech('那下次再考你~', 1500)
     setTimeout(notifyQuizDismissed, 1600)
@@ -336,7 +339,7 @@ async function onSkip() {
   answer.submitDisabled = false
   answer.skipDisabled = false
   answer.skipText = '稍后'
-  syncInteraction()
+  syncCard()
   setPetState('idle')
   try {
     const hasNext = await backend.NextQuizWord()
@@ -351,8 +354,8 @@ async function onSkip() {
 async function showDetail() {
   if (!answer.result || !backend || !backend.GetWordDetail) return
   try {
-    const detail = await backend.GetWordDetail(quiz.word)
-    detail.text = detail || '（暂无详细说明）'
+    const text = await backend.GetWordDetail(quiz.word)
+    detail.text = text || '（暂无详细说明）'
     detail.box = true
   } catch (error) {
     console.warn('读取单词详情失败', error)
@@ -392,7 +395,7 @@ function closeQuick({ dismissDelay = 250 } = {}) {
   quickAdd.statusText = ''
   quickAdd.statusKind = ''
   notifyQuickDismissed(dismissDelay)
-  syncInteraction()
+  syncCard()
   setPetState('idle')
 }
 
@@ -415,12 +418,13 @@ async function openQuick(rawWord) {
   quickAdd.statusText = '正在从本地词典查词…'
   quickAdd.statusKind = ''
   quickAdd.visible = true
+  if (chat.visible) chat.visible = false
 
-  syncInteraction()
+  syncCard()
   cancelSpeech()
   setPetState('excited')
   showSpeech('已读取剪贴板，确认一下就收进单词本~', 2000)
-  returnToIdleAfter(1600, 'excited')
+  returnToRestAfter(1600, 'excited')
   wordFocusTimer = setTimeout(() => {
     if (session === quickAdd.session && quickAdd.visible && quickAdd.lookupLoading) {
       quickWordEl.value?.focus()
@@ -480,7 +484,7 @@ async function saveQuick() {
     setPetState('happy')
     showEmote('👍')
     showSpeech(`已添加 ${word}`, 1800)
-    returnToIdleAfter(1800, 'happy')
+    returnToRestAfter(1800, 'happy')
   } catch (error) {
     if (session !== quickAdd.session || !quickAdd.visible) return
     quickAdd.saving = false
@@ -521,42 +525,66 @@ function speakQuickWord() {
   speakText(quickAdd.word.trim())
 }
 
+// ---------------------------------------------------------------- 对话
+
+function appendChat(role, text) {
+  chat.messages.push({ role, text })
+  if (chat.messages.length > 40) chat.messages.splice(0, chat.messages.length - 40)
+}
+
+// openChat 打开对话面板（右键桌宠/托盘菜单“对话”触发）。
+function openChat() {
+  if (quiz.visible || quickAdd.visible) {
+    showSpeech('先完成当前复习再聊~', 1600)
+    return
+  }
+  if (!chat.messages.length) appendChat('pet', CHAT_WELCOME)
+  const wasVisible = chat.visible
+  chat.visible = true
+  setPetState('listen')
+  syncCard()
+  if (!wasVisible) {
+    chatPanelEl.value?.focus()
+  }
+}
+
+function closeChat() {
+  if (!chat.visible) return
+  chat.visible = false
+  setPetState('idle')
+  syncCard()
+}
+
+// sendChat 把输入发给后端；后端当前使用本地“提示词 → 动作”生成器（之后可无缝换成云端 LLM）。
+async function sendChat(text) {
+  const value = String(text || '').trim()
+  if (!value || chat.sending) return
+  appendChat('user', value)
+  chat.sending = true
+  try {
+    const res = backend && backend.ChatSend ? await backend.ChatSend(value) : { reply: '（浏览器预览模式，不会真的驱动桌宠）' }
+    appendChat('pet', (res && res.reply) || '团子想了想，没想出来…')
+  } catch (error) {
+    console.warn('对话失败', error)
+    appendChat('pet', '团子刚刚走神了，再说一次好吗？')
+  } finally {
+    chat.sending = false
+    chatPanelEl.value?.focus()
+  }
+}
+
 // onPetTap 点击宠物时给出短反馈；卡片显示中不响应。
 function onPetTap() {
-  if (quiz.visible || quickAdd.visible) return
+  if (quiz.visible || quickAdd.visible || chat.visible) return
   showEmote('❤️', 1000)
-  showSpeech('喵~', 1200)
+  showSpeech('喵~ 团子在这儿~', 1200)
   setPetState('happy')
-  returnToIdleAfter(1200, 'happy')
+  returnToRestAfter(1200, 'happy')
 }
 
 // onNotice 显示后端发来的通知文本。
 function onNotice(text) {
   if (text) showSpeech(String(text), 2400)
-}
-
-// onContextMenu 请后端在桌宠窗口弹出原生右键菜单。
-async function onContextMenu() {
-  if (!backend || !backend.OpenPetContextMenu) return
-  try {
-    await backend.OpenPetContextMenu()
-  } catch (error) {
-    console.warn('打开右键菜单失败', error)
-  }
-}
-
-// reportRect 把宠物实际矩形上报给后端，用于命中测试。
-function reportRect() {
-  if (!backend || !backend.UpdatePetRect) return
-  const element = faceEl.value
-  if (!element) return
-  const rect = element.getBoundingClientRect()
-  backend.UpdatePetRect(
-    Math.round(rect.left),
-    Math.round(rect.top),
-    Math.round(rect.width),
-    Math.round(rect.height),
-  )
 }
 
 onMounted(() => {
@@ -566,21 +594,13 @@ onMounted(() => {
     onEvent('quickadd:show', onQuickShow),
     onEvent('pet:tapped', onPetTap),
     onEvent('pet:notice', onNotice),
+    onEvent('chat:open', () => openChat()),
   ]
-
-  window.addEventListener('resize', reportRect)
-  rectTimer = setInterval(reportRect, 150)
-  rectWarmups = [setTimeout(reportRect, 300), setTimeout(reportRect, 1000)]
-  reportRect()
-  syncInteraction()
-  initAvatar()
+  syncCard()
 })
 
 onBeforeUnmount(() => {
   offs.forEach((off) => off?.())
-  window.removeEventListener('resize', reportRect)
-  clearInterval(rectTimer)
-  rectWarmups.forEach(clearTimeout)
   clearTimeout(emoteTimer)
   clearTimeout(speechTimer)
   clearTimeout(stateTimer)
@@ -590,134 +610,132 @@ onBeforeUnmount(() => {
   clearTimeout(dismissTimer)
   clearTimeout(wordFocusTimer)
   cancelSpeech()
-  if (avatar) {
+  if (backend && backend.HidePetCard) {
     try {
-      avatar.destroy()
+      backend.HidePetCard()
     } catch (error) {
-      console.warn('销毁 Live2D 失败', error)
+      console.warn('收起卡片窗口失败', error)
     }
   }
 })
 </script>
 
 <template>
-  <div
-    id="pet"
-    class="pet"
-    :class="petClasses"
-    title="点我互动"
-    @click="onPetTap"
-    @contextmenu.prevent="onContextMenu"
-  >
-    <div class="pet__body">
-      <div id="petFace" ref="faceEl" class="pet__face">
-        <canvas id="live2dCanvas" ref="canvasEl" aria-label="Live2D 桌宠"></canvas>
-        <span id="petFallback" class="pet__fallback">🐱</span>
+  <div class="overlay">
+    <div class="overlay__stack">
+      <div v-if="speech.visible" :key="speech.key" class="speech">{{ speech.text }}</div>
+
+      <div v-show="quiz.visible" id="quizCard" class="quiz-card">
+        <div class="quiz-card__head">
+          <span id="quizWord" class="quiz-card__word">{{ quiz.word }}</span>
+          <span id="quizProgress" class="quiz-card__progress" :class="{ hidden: quiz.progressHidden }">{{ quiz.progressText }}</span>
+        </div>
+        <div class="quiz-card__phonetic-line">
+          <span id="quizPhonetic" class="quiz-card__phonetic">{{ quiz.phoneticText }}</span>
+          <button id="btnSpeakWord" class="quiz-card__speak" type="button" aria-label="朗读单词" title="朗读单词" @click="speakCurrentWord">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4Z" />
+              <path d="M16 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+            </svg>
+          </button>
+        </div>
+        <div id="quizOverdue" class="quiz-card__overdue" :class="{ hidden: !quiz.overdue }">
+          <strong>已过期单词</strong>
+          <span id="quizOverdueTime">{{ quiz.overdueTimeText }}</span>
+        </div>
+        <div id="quizScope" class="quiz-card__scope" :class="{ hidden: !quiz.scopeText }">{{ quiz.scopeText }}</div>
+        <input
+          id="answerInput"
+          ref="answerEl"
+          v-model="answer.text"
+          class="quiz-card__input"
+          :class="{ shake: answer.shake }"
+          type="text"
+          :placeholder="quiz.placeholder"
+          :disabled="answer.disabled"
+          autocomplete="off"
+          @keydown="onWordKeydown"
+          @compositionstart="onCompositionStart"
+          @compositionend="onCompositionEnd"
+        />
+        <div class="quiz-card__actions">
+          <button id="btnSubmit" class="btn btn--primary" type="button" :disabled="answer.submitDisabled" @click="submitAnswer">答对了?</button>
+          <button id="btnSkip" class="btn btn--ghost" type="button" :disabled="answer.skipDisabled" @click="onSkip">{{ answer.skipText }}</button>
+        </div>
+        <div id="detailPrompt" v-show="detail.prompt" class="detail-prompt">
+          <span>要看看详细说明吗？</span>
+          <button id="btnDetail" class="btn btn--tiny" type="button" @click="showDetail">看详情</button>
+        </div>
+        <div id="detailBox" v-show="detail.box" class="detail-box">{{ detail.text }}</div>
       </div>
+
+      <div
+        v-show="quickAdd.visible"
+        id="quickAddCard"
+        class="quiz-card quick-add-card"
+        @keydown="onQuickKeydown"
+      >
+        <div class="quick-add-card__head">
+          <span class="quick-add-card__title">快速添加单词</span>
+        </div>
+        <input
+          id="quickAddWord"
+          ref="quickWordEl"
+          class="quiz-card__input quick-add-card__word"
+          type="text"
+          :value="quickAdd.word"
+          :disabled="quickAdd.lookupLoading || quickAdd.saving"
+          placeholder="英文单词"
+          autocomplete="off"
+          readonly
+        />
+        <div class="quiz-card__phonetic-line">
+          <span id="quickAddPhonetic" class="quiz-card__phonetic">{{ quickAdd.phoneticText }}</span>
+          <button
+            id="btnQuickAddSpeak"
+            class="quiz-card__speak"
+            type="button"
+            aria-label="朗读单词"
+            title="朗读单词"
+            :disabled="quickAdd.lookupLoading || quickAdd.saving"
+            @click="speakQuickWord"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4Z" />
+              <path d="M16 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+            </svg>
+          </button>
+        </div>
+        <div id="quickAddStatus" class="quick-add-card__status" :class="quickAdd.statusKind ? `is-${quickAdd.statusKind}` : ''">
+          {{ quickAdd.statusText }}
+        </div>
+        <textarea
+          id="quickAddTranslation"
+          ref="quickTranslationEl"
+          v-model="quickAdd.translation"
+          class="quiz-card__input quick-add-card__translation"
+          rows="3"
+          :disabled="quickAdd.lookupLoading || quickAdd.saving"
+          placeholder="中文释义（可修改后保存）"
+        ></textarea>
+        <div class="quick-add-card__hint">Enter 保存 · Shift+Enter 换行 · Esc 取消</div>
+        <div class="quiz-card__actions">
+          <button id="btnQuickAddSave" class="btn btn--primary" type="button" :disabled="quickAdd.lookupLoading || quickAdd.saving" @click="saveQuick">保存</button>
+          <button id="btnQuickAddCancel" class="btn btn--ghost" type="button" :disabled="quickAdd.saving" @click="closeQuick()">取消</button>
+        </div>
+      </div>
+
+      <ChatPanel
+        v-show="chat.visible"
+        ref="chatPanelEl"
+        :messages="chat.messages"
+        :sending="chat.sending"
+        @send="sendChat"
+        @close="closeChat"
+      />
     </div>
     <div v-if="emote.visible" :key="emote.key" class="emote">{{ emote.icon }}</div>
-    <div v-if="speech.visible" :key="speech.key" class="speech">{{ speech.text }}</div>
-  </div>
-
-  <div v-show="quiz.visible" id="quizCard" class="quiz-card">
-    <div class="quiz-card__head">
-      <span id="quizWord" class="quiz-card__word">{{ quiz.word }}</span>
-      <span id="quizProgress" class="quiz-card__progress" :class="{ hidden: quiz.progressHidden }">{{ quiz.progressText }}</span>
-    </div>
-    <div class="quiz-card__phonetic-line">
-      <span id="quizPhonetic" class="quiz-card__phonetic">{{ quiz.phoneticText }}</span>
-      <button id="btnSpeakWord" class="quiz-card__speak" type="button" aria-label="朗读单词" title="朗读单词" @click="speakCurrentWord">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9v6h4l5 4V5L8 9H4Z" />
-          <path d="M16 8.5a5 5 0 0 1 0 7" />
-          <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
-        </svg>
-      </button>
-    </div>
-    <div id="quizOverdue" class="quiz-card__overdue" :class="{ hidden: !quiz.overdue }">
-      <strong>已过期单词</strong>
-      <span id="quizOverdueTime">{{ quiz.overdueTimeText }}</span>
-    </div>
-    <div id="quizScope" class="quiz-card__scope" :class="{ hidden: !quiz.scopeText }">{{ quiz.scopeText }}</div>
-    <input
-      id="answerInput"
-      ref="answerEl"
-      v-model="answer.text"
-      class="quiz-card__input"
-      :class="{ shake: answer.shake }"
-      type="text"
-      :placeholder="quiz.placeholder"
-      :disabled="answer.disabled"
-      autocomplete="off"
-      @keydown="onWordKeydown"
-      @compositionstart="onCompositionStart"
-      @compositionend="onCompositionEnd"
-    />
-    <div class="quiz-card__actions">
-      <button id="btnSubmit" class="btn btn--primary" type="button" :disabled="answer.submitDisabled" @click="submitAnswer">答对了?</button>
-      <button id="btnSkip" class="btn btn--ghost" type="button" :disabled="answer.skipDisabled" @click="onSkip">{{ answer.skipText }}</button>
-    </div>
-    <div id="detailPrompt" v-show="detail.prompt" class="detail-prompt">
-      <span>要看看详细说明吗？</span>
-      <button id="btnDetail" class="btn btn--tiny" type="button" @click="showDetail">看详情</button>
-    </div>
-    <div id="detailBox" v-show="detail.box" class="detail-box">{{ detail.text }}</div>
-  </div>
-
-  <div
-    v-show="quickAdd.visible"
-    id="quickAddCard"
-    class="quiz-card quick-add-card"
-    @keydown="onQuickKeydown"
-  >
-    <div class="quick-add-card__head">
-      <span class="quick-add-card__title">快速添加单词</span>
-    </div>
-    <input
-      id="quickAddWord"
-      ref="quickWordEl"
-      class="quiz-card__input quick-add-card__word"
-      type="text"
-      :value="quickAdd.word"
-      :disabled="quickAdd.lookupLoading || quickAdd.saving"
-      placeholder="英文单词"
-      autocomplete="off"
-      readonly
-    />
-    <div class="quiz-card__phonetic-line">
-      <span id="quickAddPhonetic" class="quiz-card__phonetic">{{ quickAdd.phoneticText }}</span>
-      <button
-        id="btnQuickAddSpeak"
-        class="quiz-card__speak"
-        type="button"
-        aria-label="朗读单词"
-        title="朗读单词"
-        :disabled="quickAdd.lookupLoading || quickAdd.saving"
-        @click="speakQuickWord"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9v6h4l5 4V5L8 9H4Z" />
-          <path d="M16 8.5a5 5 0 0 1 0 7" />
-          <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
-        </svg>
-      </button>
-    </div>
-    <div id="quickAddStatus" class="quick-add-card__status" :class="quickAdd.statusKind ? `is-${quickAdd.statusKind}` : ''">
-      {{ quickAdd.statusText }}
-    </div>
-    <textarea
-      id="quickAddTranslation"
-      ref="quickTranslationEl"
-      v-model="quickAdd.translation"
-      class="quiz-card__input quick-add-card__translation"
-      rows="3"
-      :disabled="quickAdd.lookupLoading || quickAdd.saving"
-      placeholder="中文释义（可修改后保存）"
-    ></textarea>
-    <div class="quick-add-card__hint">Enter 保存 · Shift+Enter 换行 · Esc 取消</div>
-    <div class="quiz-card__actions">
-      <button id="btnQuickAddSave" class="btn btn--primary" type="button" :disabled="quickAdd.lookupLoading || quickAdd.saving" @click="saveQuick">保存</button>
-      <button id="btnQuickAddCancel" class="btn btn--ghost" type="button" :disabled="quickAdd.saving" @click="closeQuick()">取消</button>
-    </div>
   </div>
 </template>

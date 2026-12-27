@@ -24,26 +24,13 @@ func (a *App) QuitApp() {
 	}
 }
 
-// OpenPetContextMenu 在桌宠窗口弹出原生右键菜单。
-func (a *App) OpenPetContextMenu() {
-	if a.settingsOnly {
-		return
-	}
-	hwnd := platform.MainWindowHandle()
-	if hwnd == 0 {
-		return
-	}
-	logging.Infof("打开桌宠右键菜单")
-	cmd := platform.ShowPetContextMenu(hwnd)
-	logging.Infof("桌宠右键菜单选择: %d", cmd)
-	a.handlePetMenuCommand(cmd)
-}
-
 // handlePetMenuCommand 统一处理桌宠窗口右键菜单和托盘菜单的命令。
 func (a *App) handlePetMenuCommand(cmd int) {
 	switch cmd {
 	case platform.PetMenuStartReview:
 		a.StartReview()
+	case platform.PetMenuChat:
+		a.openChatDialog()
 	case platform.PetMenuToggleDoNotDisturb:
 		a.toggleDoNotDisturb()
 	case platform.PetMenuSettings:

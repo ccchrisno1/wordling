@@ -10,29 +10,29 @@ import (
 )
 
 var (
-	user32                       = syscall.NewLazyDLL("user32.dll")
-	procFindWindowW              = user32.NewProc("FindWindowW")
-	procGetWindowLongPtrW        = user32.NewProc("GetWindowLongPtrW")
-	procSetWindowLongPtrW        = user32.NewProc("SetWindowLongPtrW")
-	procCallWindowProcW          = user32.NewProc("CallWindowProcW")
-	procDefWindowProcW           = user32.NewProc("DefWindowProcW")
-	procGetWindowRect            = user32.NewProc("GetWindowRect")
-	procGetDpiForWindow          = user32.NewProc("GetDpiForWindow")
-	procLoadCursorW              = user32.NewProc("LoadCursorW")
-	procSetCursor                = user32.NewProc("SetCursor")
-	procGetCursorPos             = user32.NewProc("GetCursorPos")
-	procClientToScreen           = user32.NewProc("ClientToScreen")
-	procGetAsyncKeyState         = user32.NewProc("GetAsyncKeyState")
-	procGetForegroundWindow      = user32.NewProc("GetForegroundWindow")
-	procGetWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
-	procAttachThreadInput        = user32.NewProc("AttachThreadInput")
-	procBringWindowToTop         = user32.NewProc("BringWindowToTop")
-	procGetCurrentThreadID       = kernel32.NewProc("GetCurrentThreadId")
-	procSetWindowPos             = user32.NewProc("SetWindowPos")
-	procMonitorFromWindow        = user32.NewProc("MonitorFromWindow")
-	procGetMonitorInfoW          = user32.NewProc("GetMonitorInfoW")
-	procShowWindow               = user32.NewProc("ShowWindow")
-	procSetForegroundWindow      = user32.NewProc("SetForegroundWindow")
+	user32                         = syscall.NewLazyDLL("user32.dll")
+	procFindWindowW                = user32.NewProc("FindWindowW")
+	procGetWindowLongPtrW          = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW          = user32.NewProc("SetWindowLongPtrW")
+	procCallWindowProcW            = user32.NewProc("CallWindowProcW")
+	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
+	procGetWindowRect              = user32.NewProc("GetWindowRect")
+	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
+	procGetCursorPos               = user32.NewProc("GetCursorPos")
+	procClientToScreen             = user32.NewProc("ClientToScreen")
+	procGetAsyncKeyState           = user32.NewProc("GetAsyncKeyState")
+	procGetForegroundWindow        = user32.NewProc("GetForegroundWindow")
+	procGetWindowThreadProcessID   = user32.NewProc("GetWindowThreadProcessId")
+	procAttachThreadInput          = user32.NewProc("AttachThreadInput")
+	procBringWindowToTop           = user32.NewProc("BringWindowToTop")
+	procGetCurrentThreadID         = kernel32.NewProc("GetCurrentThreadId")
+	procGetCurrentProcessID        = kernel32.NewProc("GetCurrentProcessId")
+	procSetWindowPos               = user32.NewProc("SetWindowPos")
+	procMonitorFromWindow          = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
+	procShowWindow                 = user32.NewProc("ShowWindow")
+	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
+	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
 )
 
 const (
@@ -43,14 +43,14 @@ const (
 	gwlWndProc      = -4
 	gwlExStyle      = -20
 
-	wmNCHitTest     = 0x0084
-	wmSetCursor     = 0x0020
-	wmNCLButtonDown = 0x00A1
-	wmClose         = 0x0010
+	wmClose = 0x0010
 
-	htCaption = 2
-	idcHand   = 32649
 	vkLButton = 0x01
+	vkRButton = 0x02
+
+	// SetLayeredWindowAttributes 标志：把纯黑背景当作透明/鼠标穿透区域。
+	lwaColorKey = 0x00000001
+	lwaAlpha    = 0x00000002
 
 	swpNoSize     = 0x0001
 	swpNoZOrder   = 0x0004
@@ -86,7 +86,21 @@ func MainWindowHandle() uintptr {
 	if h != 0 {
 		return h
 	}
-	h = findWindowByTitle("wordling")
+	// 只接受属于当前进程的窗口，避免多开时误拿到另一个实例的同名窗口。
+	var currentPID uint32
+	if pid, _, _ := procGetCurrentProcessID.Call(); pid != 0 {
+		currentPID = uint32(pid)
+	}
+	if byTitle := findWindowByTitle("wordling"); byTitle != 0 {
+		var pid uint32
+		procGetWindowThreadProcessID.Call(byTitle, uintptr(unsafe.Pointer(&pid)))
+		if currentPID == 0 || pid == currentPID {
+			h = byTitle
+		}
+	}
+	if h == 0 && currentPID != 0 {
+		h = FindWindowByPID(currentPID)
+	}
 	if h != 0 {
 		hwndMu.Lock()
 		cachedHwnd = h

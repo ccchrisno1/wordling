@@ -6,4 +6,5 @@ const (
 	PetMenuSettings           = 2
 	PetMenuExit               = 3
 	PetMenuToggleDoNotDisturb = 4
+	PetMenuChat               = 5
 )

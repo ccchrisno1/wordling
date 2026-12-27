@@ -10,10 +10,19 @@ type Rect struct {
 	Bottom int32
 }
 
-func EnableHitTest(hwnd uintptr, onClick func()) {}
-func InstallPetWindowHook(hwnd uintptr)          {}
-func DisableHitTest()                            {}
-func UpdatePetRect(r Rect)                       {}
+func InstallPetWindowHook(hwnd uintptr)                                                          {}
+func UpdatePetRect(r Rect)                                                                       {}
+func EnablePetWindowWatcher(hwnd uintptr, onClick, onContextMenu, onDragStart, onDragEnd func()) {}
+func DisablePetWindowWatcher()                                                                   {}
+func FindWindowByPID(pid uint32) uintptr                                                         { return 0 }
+func GetClientMetrics(hwnd uintptr) (w, h, originX, originY int32, ok bool) {
+	return 0, 0, 0, 0, false
+}
+func MakeWindowColorKeyTransparent(hwnd uintptr)  {}
+func SetWindowTopmostAt(hwnd uintptr, x, y int32) {}
+func WorkAreaForWindow(hwnd uintptr) (Rect, bool) { return Rect{}, false }
+func PetBodyRectScreen(hwnd uintptr) (Rect, bool) { return Rect{}, false }
+func IsPetSnapHidden() bool                       { return false }
 
 func MainWindowHandle() uintptr                     { return 0 }
 func GetDPIScale(hwnd uintptr) float64              { return 1 }

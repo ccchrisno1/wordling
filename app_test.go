@@ -746,7 +746,7 @@ func TestReviewOverviewAndWordMastery(t *testing.T) {
 	if overview.TotalWords != 2 || overview.DueWords != 1 || overview.MasteredWords != 1 {
 		t.Fatalf("复习总览统计不符合预期: %+v", overview)
 	}
-	if overview.NextReviewAt != due.Unix() || overview.PetName != "Haru" {
+	if overview.NextReviewAt != due.Unix() || overview.PetName != petDisplayName {
 		t.Fatalf("下次复习时间或桌宠名字不符合预期: %+v", overview)
 	}
 }

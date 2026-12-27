@@ -83,6 +83,7 @@ func showPetContextMenuOnUIThread(hwnd uintptr) int {
 	}
 	labels := []menuItem{
 		{PetMenuStartReview, "开始复习", startFlags},
+		{PetMenuChat, "对话", mfString},
 		{PetMenuToggleDoNotDisturb, doNotDisturbLabel, doNotDisturbFlags},
 		{0, "", mfSeparator},
 		{PetMenuSettings, "设置", mfString},
@@ -102,7 +103,9 @@ func showPetContextMenuOnUIThread(hwnd uintptr) int {
 
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-	procSetForegroundWindow.Call(hwnd)
+	// 菜单宿主窗口必须真正成为前台窗口，否则点击菜单外部时菜单不会自动关闭。
+	// 右键桌宠时前台窗口属于 wordling-pet 子进程，需借助 AttachThreadInput 切前台。
+	forceForegroundWindow(hwnd)
 	cmd, _, _ := procTrackPopupMenu.Call(
 		menu,
 		uintptr(tpmRightButton|tpmReturnCmd),

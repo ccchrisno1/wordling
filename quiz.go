@@ -15,8 +15,6 @@ import (
 const (
 	// 下次复习时间相差不超过 10 分钟的单词视为同一组。
 	reviewGroupWindow = 10 * time.Minute
-	// 当前 Live2D 桌宠的名字，显示在设置页“带你复习的桌宠”里。
-	reviewPetName = "Haru"
 )
 
 // QuizPayload 推送给前端的一张复习卡。
@@ -142,7 +140,7 @@ func (a *App) emitCurrentQuiz(source string) bool {
 		overdueSeconds = int64(elapsed / time.Second)
 		overdueText = formatOverdueDuration(elapsed)
 	}
-	if hwnd := platform.MainWindowHandle(); hwnd != 0 {
+	if hwnd := a.petWindowHandle(); hwnd != 0 {
 		platform.ShowPetForQuiz(hwnd)
 	}
 	if a.ctx != nil {
@@ -302,7 +300,7 @@ func (a *App) QuizDismissed() {
 	if a.currentCard() != nil {
 		return
 	}
-	if hwnd := platform.MainWindowHandle(); hwnd != 0 {
+	if hwnd := a.petWindowHandle(); hwnd != 0 {
 		platform.HidePetAfterQuiz(hwnd)
 	}
 }
@@ -427,8 +425,9 @@ func (a *App) cancelQuizContainingWord(word string) bool {
 // GetReviewOverview 返回复习计划数据；DueWords 是下一组待复习数量。
 func (a *App) GetReviewOverview() (ReviewOverview, error) {
 	overview := ReviewOverview{
-		Stages:  ebbinghaus.Stages(),
-		PetName: reviewPetName,
+		Stages: ebbinghaus.Stages(),
+		// 当前桌宠的名字（来自内置桌宠列表），显示在设置页“带你复习的桌宠”里。
+		PetName: petDisplayName,
 	}
 	if a.store == nil {
 		return overview, nil

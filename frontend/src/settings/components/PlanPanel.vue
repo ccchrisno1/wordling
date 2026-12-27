@@ -99,7 +99,7 @@ onBeforeUnmount(() => clearTimeout(tipTimer))
           <span class="overview-detail__label">带你复习的桌宠</span>
           <div class="overview-pet">
             <span class="overview-pet__avatar">🐱</span>
-            <b id="reviewPetName">{{ overview.petName || 'Haru' }}</b>
+            <b id="reviewPetName">{{ overview.petName || '团子' }}</b>
           </div>
         </div>
       </div>

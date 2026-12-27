@@ -72,6 +72,7 @@ func pointInRect(pt point, r Rect) bool {
 }
 
 // effectivePetRect 返回宠物本体在窗口客户区内的物理像素矩形；前端还没上报时按 320 DIP 比例估算。
+// 兜底值与前端 pet.css 的 .pet 盒子一致（320×480 窗口内居中、宽 180 高 248、底部留 12 DIP）。
 func effectivePetRect(hwnd uintptr, winW int32) (Rect, float64) {
 	scale := GetDPIScale(hwnd)
 	if scale <= 0 {
@@ -84,10 +85,10 @@ func effectivePetRect(hwnd uintptr, winW int32) (Rect, float64) {
 	if !valid || pr.Right <= pr.Left || pr.Bottom <= pr.Top {
 		ratio := float64(winW) / 320.0
 		pr = Rect{
-			Left:   int32(89 * ratio),
-			Top:    int32(206 * ratio),
-			Right:  int32(231 * ratio),
-			Bottom: int32(472 * ratio),
+			Left:   int32(70 * ratio),
+			Top:    int32(220 * ratio),
+			Right:  int32(250 * ratio),
+			Bottom: int32(468 * ratio),
 		}
 	}
 	return pr, scale

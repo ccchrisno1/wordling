@@ -19,8 +19,9 @@ import (
 const (
 	skipPostpone = 10 * time.Minute
 
-	idleWindowWidth  = 320
-	idleWindowHeight = 480
+	idleWindowWidth = 320
+	// 主窗口现在只承载卡片/对话/气泡（跟随桌宠的覆盖层），高度按内容留 440 DIP。
+	idleWindowHeight = 440
 
 	settingsWindowTitle     = "wordling 设置"
 	settingsWindowWidth     = 840
@@ -51,6 +52,7 @@ type App struct {
 	settingsMu   sync.Mutex
 	settingsProc *os.Process
 
+	pet    *petManager
 	update updater
 }
 
@@ -104,9 +106,13 @@ func (a *App) startup(ctx context.Context) {
 		} else {
 			logging.Infof("托盘图标已添加")
 		}
-		platform.DockPetToRightEdge(hwnd)
+		// 主窗口现在是“卡片/对话”跟随窗口：先移到屏幕外，等桌宠子进程就绪后由 overlay 循环定位。
+		platform.MakeWindowColorKeyTransparent(hwnd)
+		platform.MoveWindowToPosition(hwnd, -20000, -20000)
 		a.syncGlobalHotkeys()
 	}
+	a.pet = newPetManager(a)
+	a.pet.start()
 
 	go a.watchExternalChanges(ctx)
 }
@@ -127,6 +133,9 @@ func (a *App) domReady(context.Context) {
 // shutdown 释放托盘、设置窗口、调度器、数据库和词典资源。
 func (a *App) shutdown(ctx context.Context) {
 	if !a.settingsOnly {
+		if a.pet != nil {
+			a.pet.stop()
+		}
 		platform.RemoveTrayIcon()
 		platform.SetPetMenuHandler(nil)
 		a.stopSettingsChild()

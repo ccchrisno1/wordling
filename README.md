@@ -12,12 +12,17 @@
 
 ## 技术栈
 
-- **Wails v2**：Go 后端 + Web 前端，编译单文件 exe，无需运行时；
-  同一个 exe 以两个进程运行：桌宠窗口 + 独立的标准设置窗口
+- **Wails v2**：Go 后端 + Web 前端。主进程承载“卡片窗口”（答题卡 / 快速添加 / 对话气泡与对话面板），
+  设置窗口按需以独立子进程打开
 - **Go**：调度 / 记忆算法 / 判分 / 存储
 - **SQLite**（modernc.org/sqlite，纯 Go 无 CGO）：本地单词与记忆卡
-- **Vue 3 + Vite**：桌宠窗口与设置窗口使用 Vue 单文件组件，Vite 负责多页面构建
-- **Live2D**：透明置顶窗口中的 Haru 桌宠
+- **Vue 3 + Vite**：卡片窗口与设置窗口使用 Vue 单文件组件，Vite 负责多页面构建
+- **Godot 4 桌宠**：独立子进程渲染透明置顶的 2D 桌宠“团子”（程序绘制的原创简笔形象，
+  Compatibility 渲染器），通过本地 WebSocket 接收基础状态与声明式 JSON 动作（`internal/actions` 动作 DSL）。
+  Go 是唯一的“窗口管理员”：桌宠窗口是主窗口（拖动 / 贴边隐藏 / 悬停滑出），
+  Wails 窗口是跟随桌宠的卡片窗口（始终位于桌宠上方、不能单独拖动）
+- **对话**：右键桌宠或托盘菜单“对话”打开对话面板；当前用本地“提示词 → 动作 DSL”生成器
+  （转圈 / 跳 / 挥手 / 开心 / 难过 / 生气 / 害羞 / 睡觉…，可组合），返回结构与未来的 Serverless + LLM 一致
 
 ## 目录结构
 
@@ -30,7 +35,7 @@ wordling/
 ├── hotkeys.go              # 全局快捷键定义、解析、配置与注册同步
 ├── quick_add.go            # 剪贴板快速添加与卡片状态
 ├── settings_window.go      # 设置子进程、右键菜单与退出
-├── pet_window.go           # 桌宠命中测试与宠物矩形桥接
+├── pet_manager.go / pet_ipc.go / pet_bridge.go  # 桌宠子进程与窗口管理、本地 WebSocket 与动作下发、卡片跟随与 App 绑定
 ├── version.go              # 从 wails.json 读取当前版本号
 ├── updater.go              # 更新状态与检查、下载、安装入口
 ├── updater_release.go      # GitHub Release、版本比较与资产选择
@@ -41,6 +46,7 @@ wordling/
 ├── internal/
 │   ├── ebbinghaus/         # ★ 内置艾宾浩斯阶段、掌握程度与下次复习计算
 │   ├── ecdict/             # ★ 本地 ECDICT 词典：内置精简 SQLite、查询与释义解析
+│   ├── actions/            # ★ 动作 DSL：JSON 校验/钳制、本地“提示词 → 动作”生成器
 │   ├── scoring/scoring.go  # ★ 判分：中文释义容错比对 + 质量分映射
 │   ├── scheduler/scheduler.go  # ★ 固定每 30 秒检查是否有到期复习组
 │   ├── storage/
@@ -64,15 +70,19 @@ wordling/
 │   ├── vite.config.js      # 桌宠与设置双入口构建配置
 │   ├── index.html          # 桌宠窗口入口
 │   ├── settings/index.html # 设置窗口入口
-│   ├── public/
-│   │   ├── live2d/Haru/    # Live2D 演示模型（官方 Haru 示例）
-│   │   ├── live2d/README.md # 模型来源、许可与替换新模型的说明
-│   │   └── vendor/live2d/  # PIXI.js + pixi-live2d-display + Cubism Core
 │   ├── src/
-│   │   ├── pet/            # 桌宠窗口：App.vue、Live2D/测验/快速添加逻辑
+│   │   ├── pet/            # 卡片窗口：App.vue（气泡/答题卡/快速添加/对话面板）、pet.css
 │   │   ├── settings/       # 设置窗口：App.vue、组件与 composables
 │   │   └── shared/         # Wails 桥接、通用工具
 │   └── dist/               # Vite 构建产物（自动生成，打包时嵌入 exe）
+├── godot-pet/              # Godot 4 桌宠工程
+│   ├── project.godot       # 透明、无边框、置顶、不抢焦点的 280×300 2D 窗口
+│   ├── scenes/main.tscn    # 主场景
+│   ├── scripts/            # pet_main.gd（WS/状态机）、pet_view.gd（绘制“团子”）、action_player.gd（动作 DSL 执行器）
+│   ├── actions/builtin/    # 内置动作（greet / celebrate / oops / grabbed），与 AI 动作同一份 DSL
+│   ├── tests/              # 无头测试（动作执行器）与姿势渲染辅助脚本
+│   └── export_presets.cfg  # Windows 导出预设（内嵌 PCK，输出到 ../build/bin/pet/wordling-pet.exe）
+├── docs/godot-pet-implementation.md  # 桌宠升级实施文档（架构、协议、动作 DSL、计划）
 └── sample_words.csv        # 示例词库（可导入）
 ```
 
@@ -95,6 +105,15 @@ wails build
 wails build -nsis
 ```
 
+> **桌宠运行时**：`wails build` 只产出 `build/bin/wordling.exe`。桌宠是独立的 Godot 进程，二选一：
+> 1. **开发模式（当前已可用）**：本机安装 Godot 4 编辑器。程序会自动在 `wordling.exe` 附近向上查找 `godot-pet\project.godot`，
+>    用 Godot 编辑器直接运行该工程；找不到时可用环境变量 `WORDLING_GODOT_EXE` 指定 Godot 可执行文件，
+>    或用 `WORDLING_PET_EXE` 直接指定导出的桌宠 exe。
+> 2. **发布模式**：在 Godot 编辑器安装 4.4.1 导出模板后执行
+>    `godot --headless --path godot-pet --export-release "Windows Desktop" ../build/bin/pet/wordling-pet.exe`
+>    （工程已带 `export_presets.cfg`，内嵌 PCK，包含 `*.json` 动作文件），把 `wordling-pet.exe` 放到 `wordling.exe` 同目录的 `pet\` 下。
+>    桌宠运行日志写入 `%TEMP%\wordling-pet.log`，主程序日志为 `%TEMP%\wordling.log`。
+
 > 前端使用 Vue 3 + Vite。`wails build` / `wails dev` 会自动执行 `frontend` 目录里的
 > `npm install` 和 `npm run build`，产物位于 `frontend/dist`，再由 Go embed 进 exe；
 > `wails dev` 使用 `vite build --watch` 持续重建前端并刷新窗口。
@@ -106,7 +125,8 @@ wails build -nsis
 > 完全重开终端/IDE，或先在当前 PowerShell 执行 `Remove-Item Env:GOROOT`，再运行即可。
 > `wails build -nsis` 需要系统已安装 NSIS（提供 `makensis` 命令），Wails 本身不包含 NSIS；可用
 > `winget install --id NSIS.NSIS --exact` 安装，安装后重开终端并用 `where.exe makensis` 确认。`wails dev` 不接受 `-nsis`。
-> 桌宠使用 Live2D 演示模型 Haru；替换模型的方法见 `frontend/public/live2d/README.md`。
+> 桌宠“团子”由 `godot-pet/scripts/pet_view.gd` 用程序绘制（原创、无第三方美术素材）；Godot 引擎为 MIT 许可。
+> 动作 DSL、窗口模型与后续规划见 `docs/godot-pet-implementation.md`。
 
 ## 使用
 
@@ -117,9 +137,12 @@ wails build -nsis
    会自动吸附到最近的边缘；鼠标移到露出的身体上时，桌宠会用平滑的缓动动画滑出并完整显示，
    展开时是按“宠物本体”贴近屏幕边缘（留约 10 DIP），不会受透明窗口留白影响而离边缘太远；
    鼠标离开约 0.3 秒后再用动画缩回。若放在屏幕中间、离边缘较远，则保持完整显示在放下的位置。
-3. **右键宠物** → 弹出原生菜单：**开始复习** / **设置** / **退出**。
+3. **右键宠物** → 弹出原生菜单：**开始复习** / **对话** / **勿扰模式** / **设置** / **退出**。
    - **开始复习**：优先选取到期的一组单词；如果没有到期词，会提前复习最近将要到期的一组，
      点击后即可开始答题（单词列表为空时会显示提示）。
+   - **对话**：在桌宠上方弹出对话面板。输入想看的动作（如“转个圈”“跳一下”“挥挥手”“开心”“难过”“比心”，
+     多个动作可用“再/然后”连起来）或点快捷标签，桌宠会播放对应动作并回复一句话。
+     当前由本地“提示词 → 动作 DSL”生成器驱动，不联网；后续可把同一接口换成 Serverless + LLM。
    - **设置**：打开独立设置窗口。
    - **退出**：结束桌宠进程，以及已打开的设置窗口。
    - 桌宠进程常驻**系统托盘**，不在底部任务栏显示按钮：右键托盘图标有相同菜单，
@@ -130,7 +153,7 @@ wails build -nsis
    - **复习计划**：由软件自动管理的「艾宾浩斯复习计划」，不需要填写配置。
      页面只保留卡片：顶部是「单词总数」「已掌握单词数」，下方是下次复习时间、
      「待复习单词数」（含义是下一组需要复习的单词数量，而不是全部逾期单词数）、
-     当前带你复习的桌宠（Haru）。「下次复习时间」后面有问号图标，悬停/聚焦会显示说明，
+     当前带你复习的桌宠（团子）。「下次复习时间」后面有问号图标，悬停/聚焦会显示说明，
      说明里的链接可以直接跳到「关于」页查看自动复习阶段。
    - **单词库**：删除了“词库”概念，所有单词直接在同一个全局列表中展示。
      支持搜索、按掌握程度筛选（未开始 / 初步掌握 / 学习中 / 熟悉 / 已掌握）；
@@ -244,7 +267,9 @@ wails build -nsis
 
 **第一版（MVP）就死咬这个闭环，别铺开**：
 - ✅ 自动艾宾浩斯排程 + 到期分组问答 + 掌握程度 + 答对/答错情感动画
-- ⬜ 换更精美的 Q 版形象 / Live2D（把 `pet__face` 换成 Canvas/Live2D）
+- ✅ Godot 4 2D 桌宠“团子”（待机 / 开心 / 难过 / 思考 / 被拖动等基础状态 + 答对庆祝、答错、打招呼等内置动作）
+- ✅ 本地“提示词 → 动作 DSL”生成器与对话面板（转圈 / 跳 / 挥手 / 跳舞 / 比心 / 生气 / 害羞 / 睡觉等可组合动作）
+- ⬜ 接入 Serverless + LLM 生成回复与自定义动作；接入正式美术素材；开放工坊（宠物包/动作包）
 - ⬜ 连击(combo)系统、宠物心情/亲密度（已有 lapses 数据基础）
 - ⬜ 云同步词库、AI 生成例句（Go 后端扩展顺手）
 

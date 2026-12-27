@@ -54,9 +54,8 @@ func (a *App) startQuickAdd(raw string) bool {
 	a.quickAddOpen = true
 	a.mu.Unlock()
 
-	if hwnd := platform.MainWindowHandle(); hwnd != 0 {
+	if hwnd := a.petWindowHandle(); hwnd != 0 {
 		platform.ShowPetForQuiz(hwnd)
-		platform.ActivateWindow(hwnd)
 	}
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "quickadd:show", QuickAddPayload{Word: word})
@@ -73,7 +72,7 @@ func (a *App) QuickAddDismissed() {
 	if a.currentCard() != nil {
 		return
 	}
-	if hwnd := platform.MainWindowHandle(); hwnd != 0 {
+	if hwnd := a.petWindowHandle(); hwnd != 0 {
 		platform.HidePetAfterQuiz(hwnd)
 	}
 }

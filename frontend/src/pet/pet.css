@@ -1,12 +1,15 @@
-/* ===== 全局：透明 ===== */
+/* ===== 全局：透明 =====
+   这一窗口只承载“跟随桌宠的覆盖层”：气泡、答题卡、快速添加卡、对话面板。
+   桌宠本体在独立的 Godot 子进程窗口里渲染，由 Go 统一负责两个窗口的定位与层级。 */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body {
   width: 100%;
-  height: 100%;                 /* 关键：必须给 body 高度，否则下面 #app 的 100% 会塌缩成 0 */
-  background: transparent;      /* 关键：整个窗口透明 */
+  height: 100%;
+  background: transparent;
   overflow: hidden;
   user-select: none;
   font-family: "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 .hidden { display: none !important; }
 
@@ -14,91 +17,83 @@ html, body {
   width: 100%;
   height: 100%;
   position: relative;
+  background: transparent;
 }
 
-/* ===== 桌宠本体：Live2D 画布，加载失败时显示 emoji 兜底 ===== */
-.pet {
+/* ===== 覆盖层：所有内容从窗口底部向上堆叠（底部紧贴桌宠头顶上方） ===== */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+.overlay__stack {
   position: absolute;
   left: 50%;
-  bottom: 8px;
-  width: 142px;
-  height: 266px;
+  bottom: 16px;
   transform: translateX(-50%);
-  cursor: grab;
-}
-.pet:active { cursor: grabbing; }
-
-.pet__body { width: 100%; height: 100%; background: transparent; }
-.pet__face { position: relative; display: block; width: 100%; height: 100%; line-height: 1; }
-#live2dCanvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: transparent;
+  width: 288px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
 }
-.pet__fallback {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  font-size: 64px;
-  line-height: 1;
-  animation: breathe 3s ease-in-out infinite;
-}
-.pet--live2d .pet__fallback { display: none; }
-@keyframes breathe {
-  0%, 100% { transform: translate(-50%, 0) scale(1); }
-  50%      { transform: translate(-50%, -4px) scale(1.03); }
-}
+.overlay__stack > * { pointer-events: auto; }
+.overlay__stack > .speech { pointer-events: none; }
 
-/* ===== 情感表情（竖大拇指等）===== */
-.emote {
-  position: absolute;
-  top: -10px;
-  right: -6px;
-  font-size: 30px;
-  animation: pop 0.5s cubic-bezier(.34,1.56,.64,1);
+/* ===== 对话气泡（显示在卡片上方） ===== */
+.speech {
+  max-width: 280px;
+  background: rgba(255,255,255,0.96);
+  color: #444;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 6px 12px;
+  border-radius: 12px;
+  text-align: center;
+  word-break: break-word;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+  animation: pop 0.3s ease;
+  flex: none;
 }
 @keyframes pop {
+  0%   { transform: scale(0.85); opacity: 0; }
+  60%  { transform: scale(1.05); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* ===== 情感表情（竖大拇指等），贴在桌宠右上侧 ===== */
+.emote {
+  position: absolute;
+  right: 26px;
+  bottom: 14px;
+  font-size: 30px;
+  line-height: 1;
+  pointer-events: none;
+  animation: emotePop 0.5s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes emotePop {
   0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
   60%  { transform: scale(1.3) rotate(10deg); opacity: 1; }
   100% { transform: scale(1) rotate(0); opacity: 1; }
 }
 
-/* ===== 对话气泡 ===== */
-.speech {
-  position: absolute;
-  top: -34px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(255,255,255,0.95);
-  color: #444;
-  font-size: 12px;
-  padding: 5px 10px;
-  border-radius: 12px;
-  white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-  animation: pop 0.3s ease;
-}
-
-/* ===== 测验卡 ===== */
+/* ===== 卡片通用样式 ===== */
 .quiz-card {
-  position: absolute;
-  left: 50%;
-  top: 20px;
-  transform: translateX(-50%);
+  position: relative;
   width: 260px;
-  background: rgba(255,255,255,0.96);
+  flex: none;
+  background: rgba(255,255,255,0.97);
   border-radius: 16px;
   padding: 14px;
-  box-shadow: 0 6px 24px rgba(0,0,0,0.15);
-  backdrop-filter: blur(6px);
-  animation: cardIn 0.4s cubic-bezier(.34,1.56,.64,1);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.16);
+  border: 1px solid rgba(255,255,255,0.65);
+  transform-origin: bottom center;
+  animation: cardIn 0.3s cubic-bezier(.34,1.56,.64,1);
 }
 @keyframes cardIn {
-  0%   { transform: translateX(-50%) translateY(-12px) scale(0.9); opacity: 0; }
-  100% { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+  0%   { transform: translateY(10px) scale(0.92); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 .quiz-card__head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
@@ -147,6 +142,7 @@ html, body {
 }
 .quiz-card__speak:hover { background: #d9ecfd; color: #2478b3; }
 .quiz-card__speak:focus-visible { outline: 2px solid #a9d6f5; outline-offset: 1px; }
+.quiz-card__speak:disabled { opacity: 0.5; cursor: not-allowed; }
 .quiz-card__speak svg {
   display: block;
   width: 15px;
@@ -185,6 +181,8 @@ html, body {
   font-size: 14px;
   outline: none;
   transition: border-color 0.2s;
+  font-family: inherit;
+  background: #fff;
 }
 .quiz-card__input:focus { border-color: #5dade2; }
 .quiz-card__input:disabled { background: #f4f7fa; color: #7f8c8d; cursor: not-allowed; }
@@ -204,11 +202,14 @@ html, body {
   font-size: 13px;
   cursor: pointer;
   transition: all 0.15s;
+  font-family: inherit;
 }
 .btn--primary { background: #5dade2; color: #fff; flex: 1; }
 .btn--primary:hover { background: #3498db; }
+.btn--primary:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn--ghost { background: #eef2f5; color: #7f8c8d; }
 .btn--ghost:hover { background: #e0e6ed; }
+.btn--ghost:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn--tiny { background: #f39c12; color: #fff; padding: 4px 8px; font-size: 12px; }
 
 .detail-prompt {
@@ -286,3 +287,105 @@ html, body {
   line-height: 1.4;
 }
 .quick-add-card .quiz-card__actions { margin-top: 8px; }
+
+/* ===== 对话面板 ===== */
+.chat-card {
+  width: 280px;
+  padding: 12px 12px 11px;
+}
+.chat-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.chat-card__title {
+  color: #2c3e50;
+  font-size: 14px;
+  font-weight: 700;
+}
+.chat-card__subtitle {
+  color: #95a5a6;
+  font-size: 10px;
+}
+.chat-card__close {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: #eef2f5;
+  color: #7f8c8d;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  align-self: center;
+}
+.chat-card__close:hover { background: #e0e6ed; color: #34495e; }
+.chat-card__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+  margin-bottom: 6px;
+  scrollbar-width: thin;
+}
+.chat-msg { display: flex; }
+.chat-msg--user { justify-content: flex-end; }
+.chat-msg--pet { justify-content: flex-start; }
+.chat-msg__bubble {
+  max-width: 86%;
+  padding: 6px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #2c3e50;
+  background: #eef5fb;
+  word-break: break-word;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.chat-msg--user .chat-msg__bubble {
+  background: #5dade2;
+  color: #fff;
+  border-bottom-right-radius: 3px;
+}
+.chat-msg--pet .chat-msg__bubble { border-bottom-left-radius: 3px; }
+.chat-msg__bubble--thinking { color: #7f8c8d; font-style: italic; }
+.chat-card__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.chat-chip {
+  border: none;
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #f3f8fd;
+  color: #2e86c1;
+  font-size: 11px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.chat-chip:hover:not(:disabled) { background: #d9ecfd; }
+.chat-chip:disabled { opacity: 0.5; cursor: default; }
+.chat-card__input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-card__input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  font-size: 13px;
+}
+.chat-card__send {
+  flex: none;
+  padding: 7px 12px;
+  font-size: 12px;
+  border-radius: 8px;
+}

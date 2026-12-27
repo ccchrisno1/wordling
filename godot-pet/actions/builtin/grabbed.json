@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "id": "grabbed",
+  "name": "被拎起来",
+  "durationMs": 900,
+  "tracks": [
+    { "target": "root", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 150, "value": -5 },
+      { "t": 400, "value": 5 },
+      { "t": 650, "value": -4 },
+      { "t": 900, "value": 0 }
+    ] },
+    { "target": "bone/ear_l", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 120, "value": -20 },
+      { "t": 300, "value": -8 },
+      { "t": 500, "value": -20 },
+      { "t": 700, "value": -8 },
+      { "t": 900, "value": 0 }
+    ] },
+    { "target": "bone/ear_r", "property": "rotation", "keys": [
+      { "t": 0, "value": 0 },
+      { "t": 120, "value": 20 },
+      { "t": 300, "value": 8 },
+      { "t": 500, "value": 20 },
+      { "t": 700, "value": 8 },
+      { "t": 900, "value": 0 }
+    ] },
+    { "target": "face", "property": "expression", "keys": [
+      { "t": 0, "value": "surprised" },
+      { "t": 850, "value": "idle" }
+    ] },
+    { "target": "fx", "property": "emit", "atMs": 100, "preset": "sweat" }
+  ]
+}
