@@ -34,6 +34,12 @@ Unicode true
 ####
 !include "wails_tools.nsh"
 
+!ifdef SUPPORTS_AMD64
+    !if ! /FileExists "..\..\bin\pet\wordling-pet.exe"
+        !error "wordling-pet.exe not found. Export the Godot pet to build\bin\pet\wordling-pet.exe before running wails build -nsis."
+    !endif
+!endif
+
 # The version information for this two must consist of 4 parts
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
 VIFileVersion    "${INFO_PRODUCTVERSION}.0"
@@ -95,6 +101,14 @@ Section
     SetOutPath $INSTDIR
 
     !insertmacro wails.files
+
+    !ifdef SUPPORTS_AMD64
+        ${if} ${IsNativeAMD64}
+            SetOutPath "$INSTDIR\pet"
+            File "/oname=wordling-pet.exe" "..\..\bin\pet\wordling-pet.exe"
+            SetOutPath "$INSTDIR"
+        ${EndIf}
+    !endif
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"

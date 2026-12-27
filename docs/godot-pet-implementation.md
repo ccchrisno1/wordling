@@ -70,6 +70,8 @@
   （单文件、内嵌 PCK，约 93 MB，位于 `build\bin\pet\wordling-pet.exe`，`build/bin` 已被 git 忽略）。
   已用该导出 exe 实机验证：`wordling.exe` 优先启动 `pet\wordling-pet.exe`（不再调用 Godot 编辑器）、WS 握手成功、
   `res://actions/builtin` 的 4 个 JSON 动作从内嵌 PCK 正确加载、窗口停靠右边缘、触发复习后桌宠滑入测验位置且卡片窗口定位正确。
+  NSIS 安装包由 `build/windows/installer/project.nsi` 在 amd64 安装时把同一份桌宠安装到
+  `$INSTDIR\pet\wordling-pet.exe`，卸载时随安装目录一起删除；打包前需先导出该文件，缺少时安装包构建会直接报错。
 
 与本文档原计划的差异：卡片窗口改为固定 320×440 的“覆盖层窗口”，卡片与气泡在窗口底部向上堆叠（不再需要前端上报卡片尺寸）；
 卡片窗口的置顶通过 Go 每 16ms 重新 `SetWindowPos(HWND_TOPMOST)` 保证在桌宠之上；动作 DSL 中使用 `scale` 的数值会被归一化为 `[x,y]`。

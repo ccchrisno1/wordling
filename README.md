@@ -98,10 +98,14 @@ go mod tidy
 # 3. 开发热重载（首次会执行 frontend 里的 npm install）
 wails dev
 
-# 4. 打包成单文件 exe（Windows，会自动构建 Vue 前端）
+# 4. 打包主程序（Windows，会自动构建 Vue 前端）
 wails build
 
-# 5. 生成 NSIS 安装包（需先安装 NSIS，并确保 makensis 在 PATH 中）
+# 5. 导出最新桌宠（首次或改过 godot-pet 后执行；需要 Godot 4.4.1 和 Windows 导出模板）
+godot --headless --path godot-pet --export-release "Windows Desktop" ../build/bin/pet/wordling-pet.exe
+
+# 6. 生成 NSIS 安装包（需先安装 NSIS，并确保 makensis 在 PATH 中）
+#    安装包会同时打包 build/bin/wordling.exe 和 build/bin/pet/wordling-pet.exe
 wails build -nsis
 ```
 
@@ -113,6 +117,11 @@ wails build -nsis
 >    `godot --headless --path godot-pet --export-release "Windows Desktop" ../build/bin/pet/wordling-pet.exe`
 >    （工程已带 `export_presets.cfg`，内嵌 PCK，包含 `*.json` 动作文件），把 `wordling-pet.exe` 放到 `wordling.exe` 同目录的 `pet\` 下。
 >    桌宠运行日志写入 `%TEMP%\wordling-pet.log`，主程序日志为 `%TEMP%\wordling.log`。
+
+> **NSIS 安装包**：`wails build -nsis` 现在会把 `build/bin/pet/wordling-pet.exe` 一并打进安装包，
+> 安装到 `wordling.exe` 同目录的 `pet\wordling-pet.exe`，卸载时随安装目录一起删除；
+> 配置位于 `build/windows/installer/project.nsi`。打包前请确认桌宠 exe 已导出且是最新的，
+> 否则 `makensis` 会因找不到该文件而失败。产物位于 `build/bin/wordling-amd64-installer.exe`。
 
 > 前端使用 Vue 3 + Vite。`wails build` / `wails dev` 会自动执行 `frontend` 目录里的
 > `npm install` 和 `npm run build`，产物位于 `frontend/dist`，再由 Go embed 进 exe；
