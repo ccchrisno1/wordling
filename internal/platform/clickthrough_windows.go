@@ -150,10 +150,9 @@ func inPetScreen(sx, sy int32, pr Rect) bool {
 	return sx >= pr.Left-pad && sx <= pr.Right+pad && sy >= pr.Top-pad && sy <= pr.Bottom+pad
 }
 
-// setTransparent 切换桌宠窗口的鼠标穿透；只在状态变化时调用 SetWindowLongPtr。
-func setTransparent(hwnd uintptr, transparent bool) {
+func setTransparent(hwnd uintptr, transparent bool) bool {
 	if hwnd == 0 || transparent == lastTransparent {
-		return
+		return false
 	}
 	ex, _, _ := procGetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle))
 	if transparent {
@@ -163,6 +162,12 @@ func setTransparent(hwnd uintptr, transparent bool) {
 	}
 	procSetWindowLongPtrW.Call(hwnd, uintPtrFromInt32(gwlExStyle), ex)
 	lastTransparent = transparent
+	return true
+}
+
+// resyncCursor 把光标重新定位到当前位置，促使系统按新的命中窗口发送光标形状。
+func resyncCursor(cp point) {
+	procSetCursorPos.Call(uintptr(cp.X), uintptr(cp.Y))
 }
 
 // leftButtonDown 读取左键当前是否按下。
@@ -306,7 +311,9 @@ func tickInteract(hwnd uintptr) {
 		updateSnapAutoHide(hwnd, cp, dragActive)
 	}
 	if !dragActive {
-		setTransparent(hwnd, !over)
+		if setTransparent(hwnd, !over) {
+			resyncCursor(cp)
+		}
 	}
 }
 

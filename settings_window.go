@@ -13,7 +13,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// QuitApp 退出桌宠进程；shutdown 里会同时结束设置窗口子进程。
+// QuitApp 请求退出桌宠进程；shutdown 阶段会同时结束设置窗口子进程。
+// 参数：无。
+// 返回：无；设置窗口模式下不执行退出。
 func (a *App) QuitApp() {
 	if a.settingsOnly {
 		return
@@ -24,7 +26,9 @@ func (a *App) QuitApp() {
 	}
 }
 
-// handlePetMenuCommand 统一处理桌宠窗口右键菜单和托盘菜单的命令。
+// handlePetMenuCommand 统一执行桌宠右键菜单或托盘菜单返回的命令。
+// 参数 cmd 为 platform.PetMenu* 命令 id。
+// 返回：无；未知命令会被忽略。
 func (a *App) handlePetMenuCommand(cmd int) {
 	switch cmd {
 	case platform.PetMenuStartReview:
@@ -42,7 +46,9 @@ func (a *App) handlePetMenuCommand(cmd int) {
 	}
 }
 
-// OpenSettings 启动设置窗口子进程，已有窗口时将其带到前台。
+// OpenSettings 启动独立的设置窗口子进程；已经打开时将其带到前台。
+// 参数：无。
+// 返回：获取程序路径或启动子进程失败时返回错误，否则返回 nil。
 func (a *App) OpenSettings() error {
 	if a.settingsOnly {
 		return nil

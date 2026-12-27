@@ -110,6 +110,9 @@ func defaultHotkeyBindings() map[string]string {
 	return bindings
 }
 
+// loadHotkeyBindings 读取各动作的快捷键文本；未保存或解析失败时回退到默认值。
+// 参数：无。
+// 返回：动作名到快捷键文本的映射；读取设置失败时返回错误。
 func (a *App) loadHotkeyBindings() (map[string]string, error) {
 	bindings := defaultHotkeyBindings()
 	if a.store == nil {
@@ -135,6 +138,9 @@ func (a *App) loadHotkeyBindings() (map[string]string, error) {
 	return bindings, nil
 }
 
+// saveHotkeyBindings 将快捷键文本规范化后写入设置库。
+// 参数 bindings 为动作名到快捷键文本的映射。
+// 返回：数据库未就绪或写入失败时返回错误，否则返回 nil。
 func (a *App) saveHotkeyBindings(bindings map[string]string) error {
 	if a.store == nil {
 		return fmt.Errorf("数据库尚未就绪")
@@ -150,6 +156,9 @@ func (a *App) saveHotkeyBindings(bindings map[string]string) error {
 	return a.store.SetSetting(hotkeySettingKey, string(raw))
 }
 
+// loadHotkeyStatuses 读取上次上报的快捷键注册状态，供设置页展示未生效原因。
+// 参数：无。
+// 返回：动作名到注册状态的映射；读取或解析失败时返回空映射。
 func (a *App) loadHotkeyStatuses() map[string]hotkeyRegistrationStatus {
 	statuses := make(map[string]hotkeyRegistrationStatus)
 	if a.store == nil {
@@ -170,6 +179,9 @@ func (a *App) loadHotkeyStatuses() map[string]hotkeyRegistrationStatus {
 	return statuses
 }
 
+// saveHotkeyStatuses 将快捷键注册状态写入设置库。
+// 参数 statuses 为动作名到注册状态的映射。
+// 返回：无；数据库未就绪或写入失败时仅记录日志。
 func (a *App) saveHotkeyStatuses(statuses map[string]hotkeyRegistrationStatus) {
 	if a.store == nil {
 		return
@@ -184,6 +196,9 @@ func (a *App) saveHotkeyStatuses(statuses map[string]hotkeyRegistrationStatus) {
 	}
 }
 
+// hotkeyConfigs 组装设置页展示的快捷键配置列表（文本、默认值和生效状态）。
+// 参数：无。
+// 返回：按内置顺序排列的配置；读取快捷键绑定失败时返回错误。
 func (a *App) hotkeyConfigs() ([]HotkeyConfig, error) {
 	bindings, err := a.loadHotkeyBindings()
 	if err != nil {
@@ -211,8 +226,10 @@ func (a *App) hotkeyConfigs() ([]HotkeyConfig, error) {
 	return configs, nil
 }
 
-// SetHotkey 修改一个动作的全局快捷键。accelerator 为空表示停用该动作。
+// SetHotkey 修改一个动作的全局快捷键；accelerator 为空表示停用该动作。
 // 设置窗口只保存配置，实际注册由常驻桌宠进程轮询设置库后完成。
+// 参数 action 为动作 id，accelerator 为新的快捷键文本。
+// 返回：数据库未就绪、动作未知、格式非法、与其他快捷键冲突或保存失败时返回错误，否则返回 nil。
 func (a *App) SetHotkey(action, accelerator string) error {
 	if a.store == nil {
 		return fmt.Errorf("数据库尚未就绪")
@@ -256,6 +273,8 @@ func (a *App) SetHotkey(action, accelerator string) error {
 }
 
 // ResetHotkeys 把所有全局快捷键恢复为默认组合。
+// 参数：无。
+// 返回：保存默认配置失败时返回错误，否则返回 nil。
 func (a *App) ResetHotkeys() error {
 	if err := a.saveHotkeyBindings(defaultHotkeyBindings()); err != nil {
 		logging.Warnf("恢复默认快捷键失败: %v", err)
@@ -265,8 +284,9 @@ func (a *App) ResetHotkeys() error {
 	return nil
 }
 
-// syncGlobalHotkeys 检查设置库中的快捷键配置，有变化时重新注册。
-// 常驻桌宠进程调用；注册失败的项会周期性重试，设置页可显示“未生效”的原因。
+// syncGlobalHotkeys 检查设置库中的快捷键配置，有变化或到重试时间时重新注册。
+// 参数：无。
+// 返回：无。注册结果写入设置库，注册失败的项会周期性重试。
 func (a *App) syncGlobalHotkeys() {
 	if a.settingsOnly || a.store == nil {
 		return
@@ -365,6 +385,9 @@ func hotkeySnapshot(bindings map[string]string) string {
 	return strings.Join(parts, "\n")
 }
 
+// handleGlobalHotkey 把全局快捷键 id 分派给对应的业务动作。
+// 参数 id 为注册时使用的快捷键 ID（由 hotkeyBaseID 和动作定义生成）。
+// 返回：无。
 func (a *App) handleGlobalHotkey(id int) {
 	action := hotkeyActionForID(id)
 	switch action {

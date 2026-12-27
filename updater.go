@@ -31,35 +31,48 @@ type updater struct {
 	path        string
 }
 
-// CheckUpdate 查询 GitHub 最新 Release 并与当前版本比较；返回当前版本、最新版本和下载信息。
+// CheckUpdate 查询 GitHub 最新 Release 并与当前版本比较。
+// 参数：无。
+// 返回：当前版本、最新版本和下载信息；查询或解析失败时返回错误。
 func (a *App) CheckUpdate() (UpdateInfo, error) {
 	return a.update.check(appVersion)
 }
 
-// DownloadUpdate 下载已检查到的更新包；下载进度通过 update:progress 事件发送给前端。
+// DownloadUpdate 下载已检查到的更新包，并通过 update:progress 事件向前端发送进度。
+// 参数：无。
+// 返回：下载或准备下载失败时返回错误，否则返回 nil。
 func (a *App) DownloadUpdate() error {
 	return a.update.download(a.emitProgress)
 }
 
-// CancelUpdate 取消当前下载。
+// CancelUpdate 取消当前更新下载。
+// 参数：无。
+// 返回：无。
 func (a *App) CancelUpdate() {
 	a.update.cancel()
 }
 
 // InstallUpdate 校验已下载的安装包，并在应用退出后启动安装程序。
+// 参数：无。
+// 返回：校验、准备或启动安装程序失败时返回错误，否则返回 nil。
 func (a *App) InstallUpdate() error {
 	return a.update.install(func(path string) error {
 		return runInstaller(a, path)
 	})
 }
 
+// emitProgress 通过 update:progress 事件把下载进度发送给前端。
+// 参数 progress 为要发送的进度快照。
+// 返回：无；前端上下文尚未就绪时不发送。
 func (a *App) emitProgress(progress UpdateProgress) {
 	if a.ctx != nil {
 		wailsruntime.EventsEmit(a.ctx, progressEvent, progress)
 	}
 }
 
-// httpClient 返回测试指定的客户端，未指定时使用默认客户端。
+// httpClient 返回更新检查使用的 HTTP 客户端。
+// 参数：无。
+// 返回：updater 指定的客户端；未指定时返回 http.DefaultClient。
 func (u *updater) httpClient() *http.Client {
 	if u.client != nil {
 		return u.client
@@ -67,7 +80,9 @@ func (u *updater) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
-// apiURL 返回测试指定的接口地址，未指定时使用默认 Release 地址。
+// apiURL 返回更新接口地址。
+// 参数：无。
+// 返回：updater 指定的地址；未指定时返回默认 Release 接口。
 func (u *updater) apiURL() string {
 	if endpoint := strings.TrimSpace(u.endpoint); endpoint != "" {
 		return endpoint
@@ -75,7 +90,9 @@ func (u *updater) apiURL() string {
 	return releaseAPI
 }
 
-// check 读取最新 Release 并更新缓存信息；已有有效安装包时会把 Downloaded 置为 true。
+// check 查询最新 Release 并更新缓存信息；本地已有完整安装包时会把 Downloaded 置为 true。
+// 参数 current 为当前应用版本号。
+// 返回：检查得到的更新信息；已有检查/下载/安装进行中或查询解析失败时返回错误。
 func (u *updater) check(current string) (UpdateInfo, error) {
 	u.mu.Lock()
 	if u.checking || u.downloading || u.installing {
@@ -125,7 +142,9 @@ func (u *updater) check(current string) (UpdateInfo, error) {
 	return info, nil
 }
 
-// download 下载当前更新包；info 来自最近一次 check，notify 用于发送进度。
+// download 下载当前已检查到的更新包，并通过 notify 发送进度。
+// 参数 notify 为进度回调，不能为 nil。
+// 返回：没有可下载更新、正在检查/下载/安装中、下载地址为空、清理旧包或下载校验失败时返回错误，否则返回 nil。
 func (u *updater) download(notify func(UpdateProgress)) error {
 	u.mu.Lock()
 	if u.installing {
@@ -196,6 +215,9 @@ func (u *updater) download(notify func(UpdateProgress)) error {
 	return nil
 }
 
+// cancel 取消正在进行的更新下载。
+// 参数：无。
+// 返回：无；当前没有下载时忽略。
 func (u *updater) cancel() {
 	u.mu.Lock()
 	cancel := u.stop
@@ -205,7 +227,9 @@ func (u *updater) cancel() {
 	}
 }
 
-// install 校验缓存安装包并调用 launch；launch 返回错误时会恢复可重试状态。
+// install 校验已下载的安装包并调用 launch 启动安装；launch 返回错误时会恢复可重试状态。
+// 参数 launch 为接收安装包路径并执行安装的回调。
+// 返回：没有已下载更新、正在检查/下载/安装中、安装包无效或 launch 失败时返回错误，否则返回 nil。
 func (u *updater) install(launch func(string) error) error {
 	u.mu.Lock()
 	if u.installing {
@@ -249,7 +273,9 @@ func (u *updater) install(launch func(string) error) error {
 	return nil
 }
 
-// markReady 记录已下载的安装包路径并更新 Downloaded 状态。
+// markReady 记录已下载安装包的路径并把更新标记为已下载。
+// 参数 info 为更新信息，path 为已下载的安装包路径。
+// 返回：无。
 func (u *updater) markReady(info UpdateInfo, path string) {
 	u.mu.Lock()
 	u.path = path

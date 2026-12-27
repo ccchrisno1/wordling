@@ -22,7 +22,9 @@ const (
 	emitInterval = 150 * time.Millisecond
 )
 
-// filePath 返回更新包缓存路径；u.dir 为空时使用用户缓存目录下的 wordling/updates。
+// filePath 返回更新包的缓存完整路径；u.dir 为空时使用用户缓存目录下的 wordling/updates。
+// 参数 info 为更新信息，用于生成文件名。
+// 返回：安装包路径；无法准备缓存目录时返回错误。
 func (u *updater) filePath(info UpdateInfo) (string, error) {
 	dir, err := u.downloadDir()
 	if err != nil {
@@ -35,7 +37,9 @@ func (u *updater) filePath(info UpdateInfo) (string, error) {
 	return filepath.Join(dir, fmt.Sprintf("wordling-v%s-%s-installer.exe", name, runtime.GOARCH)), nil
 }
 
-// downloadDir 创建并返回缓存目录；调用者提供 u.dir 可覆盖默认位置。
+// downloadDir 创建并返回更新包缓存目录。
+// 参数：无。
+// 返回：缓存目录；创建或定位目录失败时返回错误。
 func (u *updater) downloadDir() (string, error) {
 	if dir := strings.TrimSpace(u.dir); dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -54,7 +58,9 @@ func (u *updater) downloadDir() (string, error) {
 	return dir, nil
 }
 
-// cachedFile 检查已缓存的安装包是否完整；返回路径和是否存在可用文件。
+// cachedFile 检查缓存中是否已有完整可用的安装包。
+// 参数 info 为更新信息，用于定位和校验文件。
+// 返回：缓存路径和是否可用；无法生成路径或校验出错时返回空路径和 false。
 func (u *updater) cachedFile(info UpdateInfo) (string, bool) {
 	path, err := u.filePath(info)
 	if err != nil {

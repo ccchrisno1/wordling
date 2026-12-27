@@ -20,6 +20,9 @@ type wsEnvelope struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
+// handleWS 处理桌宠的本地 WebSocket 连接：完成 hello 鉴权、交换状态并循环接收消息。
+// 参数 w 为 HTTP 响应写入器，r 为 WebSocket 升级请求。
+// 返回：无；鉴权失败或连接断开时返回。
 func (m *petManager) handleWS(w http.ResponseWriter, r *http.Request) {
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	conn, err := upgrader.Upgrade(w, r, nil)
@@ -28,7 +31,6 @@ func (m *petManager) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	// 首帧必须带正确 token 的 hello，防止本机其他程序/网页随意连上来驱动桌宠。
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var hello wsEnvelope
 	if err := conn.ReadJSON(&hello); err != nil || hello.V != 1 || hello.Type != "hello" {
@@ -82,6 +84,9 @@ func (m *petManager) handleWS(w http.ResponseWriter, r *http.Request) {
 	logging.Infof("桌宠连接已断开")
 }
 
+// pingLoop 每 3 秒向桌宠发送一次 ping，超过 9 秒没有 pong 就断开连接。
+// 参数 conn 为需要心跳的连接。
+// 返回：无；连接被替换或断开后退出。
 func (m *petManager) pingLoop(conn *websocket.Conn) {
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
@@ -106,6 +111,9 @@ func (m *petManager) pingLoop(conn *websocket.Conn) {
 	}
 }
 
+// send 向当前桌宠连接发送一条消息；没有连接或正在停止时忽略。
+// 参数 msgType 为消息类型，payload 为消息负载。
+// 返回：无。
 func (m *petManager) send(msgType string, payload any) {
 	m.mu.Lock()
 	conn := m.conn
@@ -117,6 +125,9 @@ func (m *petManager) send(msgType string, payload any) {
 	m.sendTo(conn, msgType, payload)
 }
 
+// sendTo 把消息序列化后发送到指定连接。
+// 参数 conn 为目标连接，msgType 为消息类型，payload 为消息负载。
+// 返回：无；序列化或写入失败时记录日志。
 func (m *petManager) sendTo(conn *websocket.Conn, msgType string, payload any) {
 	data, err := json.Marshal(map[string]any{
 		"v":       1,
@@ -136,6 +147,9 @@ func (m *petManager) sendTo(conn *websocket.Conn, msgType string, payload any) {
 	}
 }
 
+// handleMessage 处理桌宠上报的 pong、ready、动作完成、点击和日志消息。
+// 参数 msg 为已解析的 WebSocket 信封。
+// 返回：无；未知消息类型会被忽略。
 func (m *petManager) handleMessage(msg wsEnvelope) {
 	switch msg.Type {
 	case "pong":
@@ -177,7 +191,9 @@ func (m *petManager) handleMessage(msg wsEnvelope) {
 	}
 }
 
-// onActionDone 处理一个动作播放完成：对话动作全部播完后，根据对话面板是否还开着切回 listen 或 idle。
+// onActionDone 记录一次动作完成；对话动作全部完成后根据对话面板是否打开切回 listen 或 idle。
+// 参数：无。
+// 返回：无。
 func (m *petManager) onActionDone() {
 	m.mu.Lock()
 	if m.chatPending > 0 {
@@ -195,8 +211,9 @@ func (m *petManager) onActionDone() {
 	m.mu.Unlock()
 }
 
-// setBase 把前端业务状态映射为 Godot 基础状态并下发；
-// Godot 进入 happy/excited/sad/drag 时会自动播放对应的内置动作。
+// setBase 把前端业务状态映射为 Godot 基础状态并下发给当前连接。
+// 参数 state 为业务状态（idle/listen/review/speak/excited/happy/sad/drag 等）。
+// 返回：无；未知状态按 idle 处理。
 func (m *petManager) setBase(state string) {
 	mapped := "idle"
 	switch state {
@@ -218,6 +235,9 @@ func (m *petManager) setBase(state string) {
 	}
 }
 
+// playAction 向桌宠下发一个动作，由桌宠立即播放或排入队列。
+// 参数 act 为待播放动作，interrupt 为 true 时打断当前动作。
+// 返回：无；act 为空或当前未连接时忽略。
 func (m *petManager) playAction(act *actions.Action, interrupt bool) {
 	if act == nil {
 		return
@@ -225,8 +245,9 @@ func (m *petManager) playAction(act *actions.Action, interrupt bool) {
 	m.send("action.play", map[string]any{"action": act, "interrupt": interrupt, "id": act.ID})
 }
 
-// chatSend 是本地“提示词 → 动作”的实现：生成回复与若干 DSL 动作并立即下发。
-// 以后接入云端 LLM 时只需替换这里（保持 {reply, mood, actions} 结构并先做校验/降级）。
+// chatSend 是本地“提示词 → 动作”实现：生成回复与若干 DSL 动作并立即下发。
+// 参数 text 为用户输入的对话文本。
+// 返回：包含回复、心情、命中意图和动作数的对话结果。
 func (m *petManager) chatSend(text string) PetChatReply {
 	res := actions.FromPrompt(text)
 	m.mu.Lock()

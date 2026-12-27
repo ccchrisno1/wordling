@@ -56,12 +56,16 @@ type App struct {
 	update updater
 }
 
-// NewApp 构造 App。
+// NewApp 创建一个尚未初始化数据库与调度器的 App 实例。
+// 参数：无。
+// 返回：可交给 Wails 启动流程使用的 App 指针。
 func NewApp() *App {
 	return &App{}
 }
 
-// startup 初始化数据库和调度器；settingsOnly 为 true 时只打开数据库。
+// startup 初始化数据库、调度器、托盘、快捷键和桌宠；设置窗口模式下只打开数据库。
+// 参数 ctx 为 Wails 提供的上下文，用于退出应用和向前端发送事件。
+// 返回：无；数据库等关键资源初始化失败时会退出进程。
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 
@@ -106,9 +110,6 @@ func (a *App) startup(ctx context.Context) {
 		} else {
 			logging.Infof("托盘图标已添加")
 		}
-		// 主窗口现在是“卡片/对话”跟随窗口：先移到屏幕外，等桌宠子进程就绪后由 overlay 循环定位。
-		// WindowIsTranslucent 让窗口带 WS_EX_NOREDIRECTIONBITMAP（可命中、可点击），
-		// 但要清掉 Windows 10 附带的模糊背景，透明像素才会直接露出桌面。
 		platform.ClearWindowBackdrop(hwnd)
 		platform.MoveWindowToPosition(hwnd, -20000, -20000)
 		a.syncGlobalHotkeys()
@@ -119,7 +120,9 @@ func (a *App) startup(ctx context.Context) {
 	go a.watchExternalChanges(ctx)
 }
 
-// domReady 等前端完成事件绑定后立即触发一次到期复习。
+// domReady 在前端完成事件绑定后触发一次到期/过期复习检查。
+// 参数：Wails 传入的上下文（当前未使用）。
+// 返回：无；检查在后台延迟执行。
 func (a *App) domReady(context.Context) {
 	if a.settingsOnly {
 		return
@@ -132,7 +135,9 @@ func (a *App) domReady(context.Context) {
 	}()
 }
 
-// shutdown 释放托盘、设置窗口、调度器、数据库和词典资源。
+// shutdown 停止桌宠、托盘、设置子进程、调度器、数据库和词典并释放资源。
+// 参数 ctx 为 Wails 提供的上下文（当前未使用）。
+// 返回：无。
 func (a *App) shutdown(ctx context.Context) {
 	if !a.settingsOnly {
 		if a.pet != nil {
@@ -152,7 +157,9 @@ func (a *App) shutdown(ctx context.Context) {
 	logging.Infof("wordling 后端已关闭")
 }
 
-// closeDictionary 关闭当前打开的词典句柄。
+// closeDictionary 关闭当前打开的本地词典并清空缓存句柄。
+// 参数：无。
+// 返回：无。
 func (a *App) closeDictionary() {
 	a.dictMu.Lock()
 	dict := a.dict
@@ -163,7 +170,9 @@ func (a *App) closeDictionary() {
 	}
 }
 
-// stopSettingsChild 结束由本进程启动的设置窗口进程。
+// stopSettingsChild 结束由本进程启动的设置窗口子进程（如果仍然存在）。
+// 参数：无。
+// 返回：无。
 func (a *App) stopSettingsChild() {
 	a.settingsMu.Lock()
 	proc := a.settingsProc
@@ -175,7 +184,9 @@ func (a *App) stopSettingsChild() {
 	}
 }
 
-// watchExternalChanges 每 500 毫秒同步一次复习组和全局快捷键。
+// watchExternalChanges 每 500 毫秒同步一次复习组和全局快捷键，直到上下文结束。
+// 参数 ctx 用于在应用退出时结束监听循环。
+// 返回：无；ctx 结束时阻塞返回。
 func (a *App) watchExternalChanges(ctx context.Context) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()

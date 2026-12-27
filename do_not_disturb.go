@@ -32,6 +32,9 @@ func parseSettingBool(value string) bool {
 	}
 }
 
+// loadManualDoNotDisturbSetting 从设置库读取用户手动设置的勿扰开关。
+// 参数：无。
+// 返回：是否手动开启；数据库未就绪时返回 false 和 nil，读取失败时返回错误。
 func (a *App) loadManualDoNotDisturbSetting() (bool, error) {
 	if a.store == nil {
 		return false, nil
@@ -43,16 +46,25 @@ func (a *App) loadManualDoNotDisturbSetting() (bool, error) {
 	return parseSettingBool(value), nil
 }
 
+// currentDoNotDisturbState 返回当前勿扰状态的受锁快照。
+// 参数：无。
+// 返回：包含手动、游戏检测和实际生效状态的副本。
 func (a *App) currentDoNotDisturbState() doNotDisturbState {
 	a.doNotDisturbMu.Lock()
 	defer a.doNotDisturbMu.Unlock()
 	return a.doNotDisturb
 }
 
+// isDoNotDisturbActive 判断当前是否处于勿扰状态。
+// 参数：无。
+// 返回：手动开启或检测到游戏时为 true。
 func (a *App) isDoNotDisturbActive() bool {
 	return a.currentDoNotDisturbState().active
 }
 
+// detectGameProcess 检测当前是否有游戏进程在运行。
+// 参数：无。
+// 返回：检测到游戏时为 true；检测失败时记录警告并返回 false。
 func (a *App) detectGameProcess() bool {
 	gameDetected, err := platform.IsGameRunning()
 	if err != nil {
@@ -61,7 +73,9 @@ func (a *App) detectGameProcess() bool {
 	return gameDetected
 }
 
-// refreshDoNotDisturbState 从设置库读取手动开关并检测游戏，然后应用实际的勿扰状态。
+// refreshDoNotDisturbState 从设置库读取手动开关并重新检测游戏，然后应用最新勿扰状态。
+// 参数：无。
+// 返回：无；读取设置失败时记录警告并保持原状态。
 func (a *App) refreshDoNotDisturbState() {
 	manualEnabled, err := a.loadManualDoNotDisturbSetting()
 	if err != nil {
@@ -71,6 +85,9 @@ func (a *App) refreshDoNotDisturbState() {
 	a.applyDoNotDisturbState(manualEnabled, a.detectGameProcess())
 }
 
+// applyDoNotDisturbState 根据手动开关和游戏检测结果计算并应用勿扰状态。
+// 参数 manualEnabled 表示用户是否手动开启；gameDetected 表示是否检测到游戏。
+// 返回：无。状态变化时同步菜单和桌宠，并在开启时取消当前答题卡。
 func (a *App) applyDoNotDisturbState(manualEnabled, gameDetected bool) {
 	nextState := doNotDisturbState{
 		manualEnabled: manualEnabled,
@@ -88,7 +105,6 @@ func (a *App) applyDoNotDisturbState(manualEnabled, gameDetected bool) {
 	platform.SetDoNotDisturbMenuState(nextState.active, nextState.gameDetected)
 	platform.SetDoNotDisturb(a.petWindowHandle(), nextState.active)
 	if nextState.active {
-		// 开启勿扰时收起当前答题卡；未完成的单词保持到期状态，关闭勿扰后会重新进入待复习。
 		a.mu.Lock()
 		hadSession := a.session != nil
 		a.session = nil
@@ -103,6 +119,9 @@ func (a *App) applyDoNotDisturbState(manualEnabled, gameDetected bool) {
 	logging.Infof("勿扰模式已关闭")
 }
 
+// watchDoNotDisturb 每秒刷新一次勿扰状态，直到上下文结束。
+// 参数 ctx 用于在应用退出时结束监听循环。
+// 返回：无；ctx 结束时阻塞返回。
 func (a *App) watchDoNotDisturb(ctx context.Context) {
 	if a.settingsOnly {
 		return
@@ -119,7 +138,9 @@ func (a *App) watchDoNotDisturb(ctx context.Context) {
 	}
 }
 
-// SetDoNotDisturb 设置用户手动勿扰开关。检测到游戏时仍会保持自动勿扰。
+// SetDoNotDisturb 保存并应用用户手动勿扰开关；检测到游戏时仍保持自动勿扰。
+// 参数 enabled 为 true 表示开启，false 表示关闭。
+// 返回：数据库未就绪或写入设置失败时返回错误，否则返回 nil。
 func (a *App) SetDoNotDisturb(enabled bool) error {
 	if a.store == nil {
 		return fmt.Errorf("数据库尚未就绪")
@@ -137,7 +158,9 @@ func (a *App) SetDoNotDisturb(enabled bool) error {
 	return nil
 }
 
-// toggleDoNotDisturb 供桌宠托盘/右键菜单调用。检测到游戏时自动勿扰期间不可手动关闭。
+// toggleDoNotDisturb 供托盘/右键菜单切换勿扰模式；自动勿扰期间不可手动关闭。
+// 参数：无。
+// 返回：无。
 func (a *App) toggleDoNotDisturb() {
 	state := a.currentDoNotDisturbState()
 	if state.gameDetected {

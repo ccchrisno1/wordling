@@ -74,6 +74,9 @@ type petManager struct {
 	overlayDone chan struct{}
 }
 
+// newPetManager 创建桌宠管理器并填入默认视口、身体矩形和基础状态。
+// 参数 app 为管理器所属的 App。
+// 返回：尚未启动的 petManager。
 func newPetManager(app *App) *petManager {
 	return &petManager{
 		app:         app,
@@ -100,6 +103,9 @@ func randomToken() (string, error) {
 
 // ---------------------------------------------------------------- 生命周期
 
+// start 启动本地 IPC 服务、卡片跟随循环和桌宠子进程。
+// 参数：无。
+// 返回：无；已在运行或启动失败时直接返回，失败会记录日志。
 func (m *petManager) start() {
 	m.mu.Lock()
 	if m.started {
@@ -119,6 +125,9 @@ func (m *petManager) start() {
 	}
 }
 
+// stop 停止卡片跟随、关闭连接与子进程、关闭 IPC 服务并清理交互回调。
+// 参数：无。
+// 返回：无；重复调用安全。
 func (m *petManager) stop() {
 	m.mu.Lock()
 	if m.stopping {
@@ -154,6 +163,9 @@ func (m *petManager) stop() {
 	m.mu.Unlock()
 }
 
+// startWSServer 在 127.0.0.1 的随机端口上启动本地 WebSocket 服务并生成鉴权 token。
+// 参数：无。
+// 返回：生成 token 或监听端口失败时返回错误，否则返回 nil。
 func (m *petManager) startWSServer() error {
 	token, err := randomToken()
 	if err != nil {
@@ -178,6 +190,9 @@ func (m *petManager) startWSServer() error {
 	return nil
 }
 
+// wsURL 返回桌宠应连接的本地 WebSocket 地址。
+// 参数：无。
+// 返回：完整地址；IPC 服务尚未启动时返回空字符串。
 func (m *petManager) wsURL() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -187,6 +202,9 @@ func (m *petManager) wsURL() string {
 	return "ws://" + m.ln.Addr().String() + "/ws"
 }
 
+// wsToken 返回当前 IPC 连接的鉴权 token。
+// 参数：无。
+// 返回：token 文本；尚未启动时返回空字符串。
 func (m *petManager) wsToken() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -223,10 +241,9 @@ func findGodotEditor() string {
 	return ""
 }
 
-// resolvePetCommand 决定启动哪个桌宠程序：
-//  1. 环境变量 WORDLING_PET_EXE 指定的导出版 pet.exe；
-//  2. wordling.exe 同目录下 pet\wordling-pet.exe 或 pet\pet.exe（发布版）；
-//  3. 开发环境：在可执行文件附近或当前目录找到 godot-pet\project.godot，用本机 Godot 编辑器运行。
+// resolvePetCommand 决定启动哪个桌宠程序及参数：优先 WORDLING_PET_EXE，其次同目录的 pet\ 导出程序，最后回退到 Godot 编辑器运行 godot-pet 工程。
+// 参数：无。
+// 返回：可执行文件路径和参数列表；找不到程序、工程或 Godot 编辑器时返回错误。
 func (m *petManager) resolvePetCommand() (string, []string, error) {
 	userArgs := []string{"--", "--ws-url=" + m.wsURL(), "--token=" + m.wsToken()}
 	if p := strings.TrimSpace(os.Getenv("WORDLING_PET_EXE")); p != "" {
@@ -276,6 +293,9 @@ func (m *petManager) resolvePetCommand() (string, []string, error) {
 	return "", nil, errors.New("找不到桌宠程序：请把导出的 wordling-pet.exe 放到 wordling.exe 同目录的 pet\\ 下，或安装 Godot 4 编辑器")
 }
 
+// spawn 启动桌宠子进程，把输出写入临时日志，并开始监视进程和查找窗口。
+// 参数：无。
+// 返回：解析程序路径或启动进程失败时返回错误，否则返回 nil；停止过程中直接返回 nil。
 func (m *petManager) spawn() error {
 	m.mu.Lock()
 	if m.stopping {
@@ -327,6 +347,9 @@ func (m *petManager) spawn() error {
 	return nil
 }
 
+// watchProcess 等待桌宠进程退出；非主动停止时在 700 毫秒后自动重启。
+// 参数 cmd 为要监视的子进程。
+// 返回：无；进程已被替换或应用正在停止时退出。
 func (m *petManager) watchProcess(cmd *exec.Cmd) {
 	err := cmd.Wait()
 	m.mu.Lock()
@@ -360,6 +383,9 @@ func (m *petManager) watchProcess(cmd *exec.Cmd) {
 	}
 }
 
+// discoverWindow 在启动后最多等待 25 秒，按进程 ID 查找桌宠窗口并触发激活。
+// 参数 pid 为桌宠进程 ID。
+// 返回：无；找到窗口、进程失效或超时后返回。
 func (m *petManager) discoverWindow(pid int) {
 	deadline := time.Now().Add(25 * time.Second)
 	for time.Now().Before(deadline) {
@@ -388,7 +414,9 @@ func (m *petManager) discoverWindow(pid int) {
 	logging.Warnf("等待桌宠窗口超时（pid=%d），请查看 %s", pid, filepath.Join(os.TempDir(), "wordling-pet.log"))
 }
 
-// tryActivate 在拿到窗口句柄且 Godot 已上报视口/身体矩形后，完成窗口注册、停靠与交互回调绑定。
+// tryActivate 在窗口句柄和 Godot 视口信息就绪后完成窗口注册、停靠、交互回调绑定和卡片位置同步。
+// 参数：无。
+// 返回：无；条件未满足或已经激活时直接返回。
 func (m *petManager) tryActivate() {
 	m.mu.Lock()
 	if m.hwnd == 0 || !m.readyInfo || m.activated || m.stopping {
@@ -406,8 +434,6 @@ func (m *petManager) tryActivate() {
 	platform.DisablePetWindowWatcher()
 	m.applyBodyRect(hwnd, viewport, body)
 	platform.EnablePetWindowWatcher(hwnd, m.app.onPetTapped, m.onPetMenuRequested, m.onPetDragStart, m.onPetDragEnd)
-	// 先停靠到右边缘，再根据是否正在显示卡片决定是否滑到测验位置；
-	// 这样 Godot 启动时如果已经有卡片在等待，桌宠也能出现在正确的位置而不是留在屏幕外。
 	platform.DockPetToRightEdge(hwnd)
 	if cardVisible {
 		platform.ShowPetForQuiz(hwnd)
@@ -416,8 +442,9 @@ func (m *petManager) tryActivate() {
 	logging.Infof("桌宠窗口已就绪并启用交互: hwnd=0x%X", hwnd)
 }
 
-// refreshWindowHandle 定期校验缓存的桌宠窗口句柄。Godot 启动早期会重建主窗口（旧窗口可能
-// 仍作为隐藏窗口存在），因此始终以该进程“可见、有标题、面积最大的窗口”为准。
+// refreshWindowHandle 重新查找桌宠进程当前可见的主窗口；句柄变化时更新并重新激活。
+// 参数：无。
+// 返回：无。
 func (m *petManager) refreshWindowHandle() {
 	m.mu.Lock()
 	pid := m.pid
@@ -443,7 +470,9 @@ func (m *petManager) refreshWindowHandle() {
 	m.tryActivate()
 }
 
-// applyBodyRect 把 Godot 视口坐标里的身体矩形换算成窗口客户区的物理像素并上报给 platform。
+// applyBodyRect 把 Godot 视口中的身体矩形换算为窗口客户区物理像素，并上报给 platform。
+// 参数 hwnd 为桌宠窗口句柄，viewport 为 Godot 视口尺寸，body 为视口坐标中的身体矩形 [left, top, width, height]。
+// 返回：无；窗口客户区不可用时直接返回。
 func (m *petManager) applyBodyRect(hwnd uintptr, viewport [2]float64, body [4]float64) {
 	cw, ch, _, _, ok := platform.GetClientMetrics(hwnd)
 	if !ok || viewport[0] <= 0 || viewport[1] <= 0 {
@@ -459,6 +488,9 @@ func (m *petManager) applyBodyRect(hwnd uintptr, viewport [2]float64, body [4]fl
 	})
 }
 
+// currentHWND 返回当前记录的桌宠窗口句柄。
+// 参数：无。
+// 返回：桌宠窗口句柄；未就绪或管理器为空时返回 0。
 func (m *petManager) currentHWND() uintptr {
 	if m == nil {
 		return 0

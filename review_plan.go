@@ -25,6 +25,9 @@ type reviewPlan struct {
 	regularBatches []reviewBatch // 未过期的原始组，按统一复习时间正序
 }
 
+// nextReviewBatch 返回计划中下一个应复习的批次：优先过期批次，其次最早的普通批次。
+// 参数：无。
+// 返回：下一个批次；计划中没有批次时返回 nil。
 func (p *reviewPlan) nextReviewBatch() *reviewBatch {
 	if p.overdueBatch != nil {
 		return p.overdueBatch
@@ -35,8 +38,9 @@ func (p *reviewPlan) nextReviewBatch() *reviewBatch {
 	return &p.regularBatches[0]
 }
 
-// buildReviewPlan 根据当前所有记忆卡的原始 dueAt 分组，并识别出所有过期组。
-// 所有过期组的单词会合并成同一个过期批次，立即复习；未来组仍按 10 分钟窗口划分。
+// buildReviewPlan 按原始 dueAt 对全部记忆卡分组，识别过期组并合并为一个立即复习批次。
+// 参数 now 为计算分组和过期状态所用的当前时间。
+// 返回：复习计划；数据库查询失败时返回错误。
 func (a *App) buildReviewPlan(now time.Time) (reviewPlan, error) {
 	var plan reviewPlan
 	if a.store == nil {

@@ -54,6 +54,8 @@ type ReviewOverview struct {
 }
 
 // currentCardLocked 返回当前待答卡；调用前必须持有 a.mu。
+// 参数：无。
+// 返回：当前待答卡；未开始复习或下标越界时返回 nil。
 func (a *App) currentCardLocked() *ebbinghaus.Card {
 	if a.session == nil || a.session.index < 0 || a.session.index >= len(a.session.cards) {
 		return nil
@@ -61,7 +63,9 @@ func (a *App) currentCardLocked() *ebbinghaus.Card {
 	return a.session.cards[a.session.index]
 }
 
-// currentCard 加锁返回当前待答卡；没有进行中的复习时返回 nil。
+// currentCard 加锁获取当前待答卡。
+// 参数：无。
+// 返回：当前需要回答的单词卡；没有进行中的复习时返回 nil。
 func (a *App) currentCard() *ebbinghaus.Card {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -69,6 +73,8 @@ func (a *App) currentCard() *ebbinghaus.Card {
 }
 
 // currentPromptLocked 返回当前单词正在考察的词性问题；调用前必须持有 a.mu。
+// 参数：无。
+// 返回：当前词性问题；没有进行中的复习或下标越界时返回 nil。
 func (a *App) currentPromptLocked() *quizScope {
 	if a.session == nil || a.session.promptIndex < 0 || a.session.promptIndex >= len(a.session.prompts) {
 		return nil
@@ -76,7 +82,9 @@ func (a *App) currentPromptLocked() *quizScope {
 	return &a.session.prompts[a.session.promptIndex]
 }
 
-// emitCurrentQuiz 把当前组内的当前单词推给前端。
+// emitCurrentQuiz 向前端推送当前组的当前单词，并在需要时让桌宠滑到测验位置。
+// 参数 source 为触发来源文案（如“到点复习”“开始复习”），用于日志。
+// 返回：成功推送时为 true；没有会话、卡片无效或会话状态已变化时为 false。
 func (a *App) emitCurrentQuiz(source string) bool {
 	a.mu.Lock()
 	if a.session == nil {
@@ -155,7 +163,9 @@ func (a *App) emitCurrentQuiz(source string) bool {
 	return true
 }
 
-// showReviewBatch 把一次复习批次设为当前复习内容，并弹出第一张卡。
+// showReviewBatch 把一批复习卡片设为当前会话并弹出第一张卡。
+// 参数 batch 为要复习的批次；source 为触发来源，用于日志。
+// 返回：成功开始新会话并推送首卡时为 true；已有会话、正在快速添加或批次无效时为 false。
 func (a *App) showReviewBatch(batch *reviewBatch, source string) bool {
 	if a.store == nil || batch == nil || len(batch.cards) == 0 {
 		return false
@@ -182,7 +192,9 @@ func (a *App) showReviewBatch(batch *reviewBatch, source string) bool {
 	return a.emitCurrentQuiz(source)
 }
 
-// triggerQuiz 是定时调度器的回调：优先立即复习所有已过期组，其次复习到点的普通组。
+// triggerQuiz 是定时调度器的回调：优先立即复习所有过期组，否则复习已到点的普通组。
+// 参数：无。
+// 返回：确实开始了一组复习时为 true；无需复习或无法开始时为 false。
 func (a *App) triggerQuiz() bool {
 	if a.store == nil || a.currentCard() != nil {
 		return false
@@ -216,8 +228,9 @@ func (a *App) triggerQuiz() bool {
 	return a.showReviewBatch(batch, "到点复习")
 }
 
-// StartReview 手动开始复习（桌宠右键菜单或托盘菜单的“开始复习”）。
-// 有已过期组时立即补复习；否则优先到期组，没有到期词时提前复习最近的一组。
+// StartReview 手动开始复习：优先补做过期组，其次到期组，没有到期词时提前复习最近的一组。
+// 参数：无。
+// 返回：成功开始并推送首卡时为 true；勿扰模式、正在快速添加、已有会话、词库为空或查询失败时为 false。
 func (a *App) StartReview() bool {
 	if a.settingsOnly || a.store == nil {
 		return false
@@ -261,7 +274,9 @@ func (a *App) StartReview() bool {
 	return a.showReviewBatch(batch, "开始复习")
 }
 
-// NextQuizWord 切到同一单词的下一词性或组内下一单词；返回 true 表示已推送新卡。
+// NextQuizWord 切到当前单词的下一词性问题，或组内的下一个单词。
+// 参数：无。
+// 返回：已推送新卡时为 true；没有进行中的复习或本组结束时为 false。
 func (a *App) NextQuizWord() bool {
 	a.mu.Lock()
 	if a.session == nil {
@@ -278,7 +293,9 @@ func (a *App) NextQuizWord() bool {
 	return a.advanceToNextWordLocked()
 }
 
-// advanceToNextWordLocked 跳过当前单词剩余的词性问题，进入组内下一个单词。
+// advanceToNextWordLocked 跳过当前单词剩余的词性问题，进入组内下一个单词；调用前必须持有 a.mu。
+// 参数：无。
+// 返回：还有下一张卡并已推送时为 true；本组结束时清空会话并返回 false。
 func (a *App) advanceToNextWordLocked() bool {
 	a.session.index++
 	a.session.prompts = nil
@@ -295,7 +312,9 @@ func (a *App) advanceToNextWordLocked() bool {
 	return a.emitCurrentQuiz(source)
 }
 
-// QuizDismissed 前端在整组复习完成/关闭后调用：没有进行中的复习时收起桌宠。
+// QuizDismissed 在前端整组复习完成或关闭后调用：没有进行中的复习时收起桌宠。
+// 参数：无。
+// 返回：无。
 func (a *App) QuizDismissed() {
 	if a.currentCard() != nil {
 		return
@@ -305,7 +324,9 @@ func (a *App) QuizDismissed() {
 	}
 }
 
-// SubmitAnswer 前端收到用户输入的释义后调用，返回判分结果并更新该单词的掌握程度。
+// SubmitAnswer 接收用户输入的释义并判分，同时更新该单词的掌握程度和复习计划。
+// 参数 userInput 为用户输入的答案文本。
+// 返回：判分结果；没有可判分的单词时返回未答对且质量分为 0 的结果。
 func (a *App) SubmitAnswer(userInput string) scoring.Result {
 	a.mu.Lock()
 	card := a.currentCardLocked()
@@ -340,8 +361,9 @@ func (a *App) SubmitAnswer(userInput string) scoring.Result {
 	return result
 }
 
-// SkipCurrent 用户点“稍后”：把当前单词推迟 10 分钟，不判分、不改掌握程度，
-// 然后继续组内下一个单词。返回 true 表示还有下一个单词。
+// SkipCurrent 把当前单词推迟 10 分钟后进入组内下一个单词；不判分、不改掌握程度。
+// 参数：无。
+// 返回：还有下一张卡时为 true；没有当前卡或本组结束时为 false。
 func (a *App) SkipCurrent() bool {
 	a.mu.Lock()
 	card := a.currentCardLocked()
@@ -362,7 +384,9 @@ func (a *App) SkipCurrent() bool {
 	return a.advanceToNextWordLocked()
 }
 
-// syncQuizWithStore 如果当前复习组里的单词已在设置窗口被删除或重命名，取消整组复习。
+// syncQuizWithStore 检查当前复习组的单词是否已被删除或重命名，若是则取消整组复习。
+// 参数：无。
+// 返回：无；取消时向前端发送 quiz:cancel。
 func (a *App) syncQuizWithStore() {
 	a.mu.Lock()
 	if a.session == nil {
@@ -398,7 +422,9 @@ func (a *App) syncQuizWithStore() {
 	}
 }
 
-// cancelQuizContainingWord 在单词编辑/删除时调用：若该词在当前复习组中，取消整组。
+// cancelQuizContainingWord 在编辑或删除单词时检查并取消包含该词的当前复习组。
+// 参数 word 为发生变化的单词。
+// 返回：该词在当前复习组中并已取消时为 true，否则为 false。
 func (a *App) cancelQuizContainingWord(word string) bool {
 	a.mu.Lock()
 	if a.session == nil {
@@ -422,11 +448,12 @@ func (a *App) cancelQuizContainingWord(word string) bool {
 	return found
 }
 
-// GetReviewOverview 返回复习计划数据；DueWords 是下一组待复习数量。
+// GetReviewOverview 返回复习计划页所需的阶段数据、词数统计和下一组待复习信息。
+// 参数：无。
+// 返回：复习概览；数据库查询失败时返回错误。
 func (a *App) GetReviewOverview() (ReviewOverview, error) {
 	overview := ReviewOverview{
-		Stages: ebbinghaus.Stages(),
-		// 当前桌宠的名字（来自内置桌宠列表），显示在设置页“带你复习的桌宠”里。
+		Stages:  ebbinghaus.Stages(),
 		PetName: petDisplayName,
 	}
 	if a.store == nil {

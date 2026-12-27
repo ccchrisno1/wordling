@@ -13,7 +13,9 @@ import (
 	"wordling/internal/storage"
 )
 
-// dictionary 懒加载内置 ECDICT 本地词典（第一次使用时才会解压到用户数据目录）。
+// dictionary 懒加载内置 ECDICT 词典（首次使用时解压到用户数据目录）。
+// 参数：无。
+// 返回：已打开的词典句柄；打开失败时返回错误。
 func (a *App) dictionary() (*ecdict.Dictionary, error) {
 	a.dictMu.Lock()
 	defer a.dictMu.Unlock()
@@ -36,8 +38,9 @@ func (a *App) dictionary() (*ecdict.Dictionary, error) {
 	return dict, nil
 }
 
-// LookupWord 从本地 ECDICT 查询单词，返回自动填充好的词条内容（不写入数据库）。
-// 找不到时返回零值 WordEntry 和 nil 错误。
+// LookupWord 在本地 ECDICT 中查询单词并返回可自动填充的表单内容，不写入数据库。
+// 参数 word 为要查询的英文单词，首尾空白会被忽略。
+// 返回：匹配到的词条；空单词或未收录时返回零值，词典打开或查询失败时返回错误。
 func (a *App) LookupWord(word string) (storage.WordEntry, error) {
 	word = strings.TrimSpace(word)
 	if word == "" {
@@ -74,7 +77,9 @@ type WordForm struct {
 	Tags         string `json:"tags"`
 }
 
-// SaveWordForm 保存词典式表单：词性、可接受释义和纯文本详情由结构化字段重新计算。
+// SaveWordForm 保存词典式单词表单；词性、可接受释义和详情由结构化字段重新计算。
+// 参数 form 为设置页提交的单词表单，OriginalWord 为空表示新增。
+// 返回：单词为空、缺少释义或保存失败时返回错误，否则返回 nil。
 func (a *App) SaveWordForm(form WordForm) error {
 	originalWord := strings.TrimSpace(form.OriginalWord)
 	word := strings.TrimSpace(form.Word)
@@ -108,7 +113,9 @@ func (a *App) SaveWordForm(form WordForm) error {
 	return nil
 }
 
-// ImportWords 从 CSV 批量导入生词。CSV 格式：word,accepted(用/分隔同义词),pos,detail
+// ImportWords 从 CSV 文件批量导入生词；格式为 word,accepted(/ 分隔同义词),pos,detail，首行为表头。
+// 参数 csvPath 为 CSV 文件路径。
+// 返回：成功导入的数量；文件打开或 CSV 解析失败时返回错误。
 func (a *App) ImportWords(csvPath string) (int, error) {
 	f, err := os.Open(csvPath)
 	if err != nil {
@@ -123,7 +130,7 @@ func (a *App) ImportWords(csvPath string) (int, error) {
 	}
 	count := 0
 	for i, row := range rows {
-		if i == 0 || len(row) < 2 { // 跳过表头/非法行
+		if i == 0 || len(row) < 2 {
 			continue
 		}
 		word := strings.TrimSpace(row[0])
@@ -152,7 +159,9 @@ func (a *App) ImportWords(csvPath string) (int, error) {
 	return count, nil
 }
 
-// ListWordsPage 返回全局单词列表的分页结果，支持搜索和掌握程度筛选。
+// ListWordsPage 返回全局单词列表的分页结果，并补充每行展示用的统一复习时间。
+// 参数 search 为搜索词；masteryFilter 为掌握程度筛选；page 为页码；pageSize 为每页数量。
+// 返回：分页结果；数据库查询或复习计划计算失败时返回错误。
 func (a *App) ListWordsPage(search, masteryFilter string, page, pageSize int) (storage.WordPage, error) {
 	if a.store == nil {
 		size := storage.NormalizeWordPageSize(pageSize)
@@ -162,8 +171,6 @@ func (a *App) ListWordsPage(search, masteryFilter string, page, pageSize int) (s
 	if err != nil || len(result.Items) == 0 {
 		return result, err
 	}
-	// 原始 dueAt 仍用于排序和计算；展示字段使用每个单词所在复习组的统一时间。
-	// 所有过期组会合并为一个立刻复习的组，因此过期单词统一显示为现在。
 	now := time.Now()
 	plan, err := a.buildReviewPlan(now)
 	if err != nil {
@@ -178,7 +185,9 @@ func (a *App) ListWordsPage(search, masteryFilter string, page, pageSize int) (s
 	return result, nil
 }
 
-// DeleteWord 从全局单词列表删除一个单词及其记忆卡。
+// DeleteWord 从全局单词列表删除一个单词及其记忆卡，并取消包含它的当前复习组。
+// 参数 word 为要删除的单词。
+// 返回：单词为空或删除失败时返回错误，否则返回 nil。
 func (a *App) DeleteWord(word string) error {
 	word = strings.TrimSpace(word)
 	if word == "" {
@@ -193,7 +202,9 @@ func (a *App) DeleteWord(word string) error {
 	return nil
 }
 
-// ResetWordsForRelearning 把选中的单词掌握程度清零，并从第一阶段（20 分钟后）重新加入复习计划。
+// ResetWordsForRelearning 把指定单词的掌握程度清零，并从第一阶段（20 分钟后）重新开始复习。
+// 参数 words 为需要重新学习的单词列表。
+// 返回：实际重置的数量；数据库操作失败时返回错误。
 func (a *App) ResetWordsForRelearning(words []string) (int, error) {
 	n, err := a.store.ResetWordsForRelearning(words, time.Now())
 	if err != nil {
@@ -209,7 +220,9 @@ func (a *App) ResetWordsForRelearning(words []string) (int, error) {
 	return n, nil
 }
 
-// GetWordDetail 返回单词的详细说明（答错后"看详情"用）。
+// GetWordDetail 返回单词的详细说明，供答错后“看详情”使用。
+// 参数 word 为要查询的单词。
+// 返回：详情文本；单词不存在或读取失败时返回空字符串。
 func (a *App) GetWordDetail(word string) (string, error) {
 	entry, err := a.store.GetWord(word)
 	if err != nil || entry == nil {

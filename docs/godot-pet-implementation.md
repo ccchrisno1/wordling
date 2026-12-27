@@ -44,6 +44,8 @@
 - **鼠标悬停不再自动弹出**：`updateSnapHover` 改为 `updateSnapAutoHide`，只负责鼠标离开约 0.3 秒后缩回；
   缩在边缘时必须左键点击露出的身体才会调用 `revealSnapEdge` 滑出（点击只负责展开，不额外触发表情；完整显示后的点击才触发摸头反馈）。
   勿扰模式期间仍可由用户左键手动展开。
+- **手型光标**：Godot 桌宠窗口的默认光标设为手型；桌宠窗口的命中状态变化时，Go 侧把光标重新定位到当前位置，
+  促使系统按新的命中窗口刷新光标——进入桌宠身体即显示手型，移出后恢复下层窗口的指针，透明区域不受影响。
 - **右键菜单不自动关闭**：右键桌宠时前台窗口属于 wordling-pet 子进程，原先对卡片窗口直接 `SetForegroundWindow` 会失败，导致 `TrackPopupMenu` 的宿主不是前台窗口；
   现改为 `forceForegroundWindow`（`AttachThreadInput` + `SetForegroundWindow`），实测菜单弹出后卡片窗口即前台窗口，点击菜单外或 `WM_CANCELMODE` 可正常关闭。
 - **清理残留的 Wails 命中测试**：`petWndProc` 不再对卡片窗口处理 `WM_NCHITTEST`（那会使卡片区域被误判为穿透、无法点击输入框）；

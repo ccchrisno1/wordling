@@ -43,6 +43,7 @@ func _ready() -> void:
 	action_player.setup(pet_view)
 	action_player.load_builtins("res://actions/builtin")
 	action_player.action_finished.connect(_on_action_finished)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 	print("[pet] ready, builtins=", action_player.builtins.keys(), " ws=", ws_url)
 	# 先把窗口放到屏幕外，等 Go 找到 HWND 并停靠后再显示到桌面上，避免启动闪一下。
 	if DisplayServer.get_name() != "headless":

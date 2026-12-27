@@ -19,6 +19,7 @@ var (
 	procGetWindowRect                 = user32.NewProc("GetWindowRect")
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	procGetCursorPos                  = user32.NewProc("GetCursorPos")
+	procSetCursorPos                  = user32.NewProc("SetCursorPos")
 	procClientToScreen                = user32.NewProc("ClientToScreen")
 	procGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
 	procGetForegroundWindow           = user32.NewProc("GetForegroundWindow")

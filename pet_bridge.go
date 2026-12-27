@@ -14,6 +14,9 @@ import (
 
 // ---------------------------------------------------------------- 卡片窗口（跟随桌宠）
 
+// showCard 在卡片显示时让吸附的桌宠滑入卡片位置，并激活卡片窗口。
+// 参数 kind 为卡片类型（quiz/quickadd/chat）。
+// 返回：无。
 func (m *petManager) showCard(kind string) {
 	m.mu.Lock()
 	m.cardVisible = true
@@ -29,6 +32,9 @@ func (m *petManager) showCard(kind string) {
 	}
 }
 
+// hideCard 在所有卡片隐藏后解除测验保持，并在桌宠吸附边缘时收起。
+// 参数：无。
+// 返回：无。
 func (m *petManager) hideCard() {
 	m.mu.Lock()
 	m.cardVisible = false
@@ -41,6 +47,9 @@ func (m *petManager) hideCard() {
 	}
 }
 
+// onPetMenuRequested 在弹出的原生菜单中取得用户命令并交给 App 处理。
+// 参数：无。
+// 返回：无；卡片窗口不可用时直接返回。
 func (m *petManager) onPetMenuRequested() {
 	cardHwnd := platform.MainWindowHandle()
 	if cardHwnd == 0 {
@@ -51,6 +60,9 @@ func (m *petManager) onPetMenuRequested() {
 	m.app.handlePetMenuCommand(cmd)
 }
 
+// onPetDragStart 记录拖拽前的基础状态并切换到 drag 状态。
+// 参数：无。
+// 返回：无。
 func (m *petManager) onPetDragStart() {
 	m.mu.Lock()
 	if m.baseState != "drag" {
@@ -64,6 +76,9 @@ func (m *petManager) onPetDragStart() {
 	}
 }
 
+// onPetDragEnd 结束拖拽并恢复拖拽前的基础状态。
+// 参数：无。
+// 返回：无；没有可恢复状态时回到 idle。
 func (m *petManager) onPetDragEnd() {
 	m.mu.Lock()
 	prev := m.dragPrev
@@ -79,10 +94,9 @@ func (m *petManager) onPetDragEnd() {
 	}
 }
 
-// runOverlayLoop 每 16ms 把 Wails 卡片窗口放到桌宠身体正上方：
-// 水平以身体中心对齐、底部贴在身体顶部上方一点，并始终压在置顶的桌宠窗口之上。
-// 桌宠缩在屏幕边缘时把卡片窗口移到屏幕外；没有卡片时整扇窗口鼠标穿透，
-// 只有卡片/对话显示期间才恢复可交互，避免透明留白挡住桌面操作。
+// runOverlayLoop 以 16 毫秒节拍让卡片窗口跟随桌宠身体，并控制其鼠标穿透和显示位置。
+// 参数：无。
+// 返回：无；收到停止信号或桌宠进入停止流程时退出。
 func (m *petManager) runOverlayLoop() {
 	defer close(m.overlayDone)
 	ticker := time.NewTicker(16 * time.Millisecond)
@@ -163,28 +177,36 @@ func (m *petManager) runOverlayLoop() {
 
 // ---------------------------------------------------------------- App 绑定方法
 
-// SetPetState 桌宠前端上报业务状态（idle/excited/review/happy/sad 等）。
+// SetPetState 将桌宠前端上报的业务状态转发给桌宠。
+// 参数 state 为业务状态名（idle/excited/review/happy/sad 等），未知值按 idle 处理。
+// 返回：无；桌宠尚未启动时不执行。
 func (a *App) SetPetState(state string) {
 	if a.pet != nil {
 		a.pet.setBase(state)
 	}
 }
 
-// ShowPetCard 前端显示卡片（quiz/quickadd/chat）时调用：桌宠滑入工作区，卡片窗口显示在桌宠上方。
+// ShowPetCard 在卡片显示时让桌宠滑入，并让卡片窗口跟随到桌宠上方。
+// 参数 kind 为卡片类型（quiz/quickadd/chat）。
+// 返回：无。
 func (a *App) ShowPetCard(kind string) {
 	if a.pet != nil {
 		a.pet.showCard(kind)
 	}
 }
 
-// HidePetCard 前端隐藏所有卡片后调用。
+// HidePetCard 在所有卡片隐藏后解除测验保持，并在需要时缩回桌宠。
+// 参数：无。
+// 返回：无。
 func (a *App) HidePetCard() {
 	if a.pet != nil {
 		a.pet.hideCard()
 	}
 }
 
-// ChatSend 对话：把用户输入交给本地提示词动作生成器，宠物播放对应动作并返回回复文本。
+// ChatSend 把用户输入交给本地“提示词 → 动作”生成器，让桌宠播放动作并返回回复。
+// 参数 text 为用户输入的对话文本。
+// 返回：包含回复、心情、命中意图和动作数的对话结果；桌宠未启动时返回兜底回复。
 func (a *App) ChatSend(text string) PetChatReply {
 	if a.pet == nil {
 		return PetChatReply{Reply: "团子还没准备好…"}
@@ -192,14 +214,18 @@ func (a *App) ChatSend(text string) PetChatReply {
 	return a.pet.chatSend(text)
 }
 
-// onPetTapped 桌宠被左键点击时触发（由 platform 的轮询回调）。
+// onPetTapped 在桌宠被左键点击时向前端发送 pet:tapped 事件。
+// 参数：无。
+// 返回：无；前端上下文不存在或设置窗口模式下不发送。
 func (a *App) onPetTapped() {
 	if a.ctx != nil && !a.settingsOnly {
 		runtime.EventsEmit(a.ctx, "pet:tapped")
 	}
 }
 
-// openChatDialog 打开对话面板（右键菜单/托盘菜单“对话”）。
+// openChatDialog 响应托盘或右键菜单的“对话”，向前端发送 chat:open 事件。
+// 参数：无。
+// 返回：无；有复习或快速添加卡片时不会打开，并向桌宠提示原因。
 func (a *App) openChatDialog() {
 	if a.settingsOnly || a.ctx == nil {
 		return
@@ -211,7 +237,9 @@ func (a *App) openChatDialog() {
 	runtime.EventsEmit(a.ctx, "chat:open")
 }
 
-// petWindowHandle 返回当前桌宠窗口句柄；未就绪或设置子进程时返回 0。
+// petWindowHandle 返回当前桌宠窗口句柄。
+// 参数：无。
+// 返回：桌宠窗口句柄；桌宠未启动或未就绪时返回 0。
 func (a *App) petWindowHandle() uintptr {
 	if a.pet == nil {
 		return 0

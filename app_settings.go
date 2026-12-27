@@ -14,7 +14,9 @@ type AppSettings struct {
 	Hotkeys      []HotkeyConfig `json:"hotkeys"`
 }
 
-// GetAppSettings 返回版本、开机自启、勿扰模式、游戏检测状态及全局快捷键配置。
+// GetAppSettings 返回软件设置页所需的版本、开机自启、勿扰模式、游戏检测和全局快捷键配置。
+// 参数：无。
+// 返回：应用设置快照；读取开机自启或勿扰开关失败时返回对应错误。
 func (a *App) GetAppSettings() (AppSettings, error) {
 	settings := AppSettings{Version: appVersion}
 	if configs, err := a.hotkeyConfigs(); err != nil {
@@ -41,6 +43,8 @@ func (a *App) GetAppSettings() (AppSettings, error) {
 }
 
 // SetAutoStart 开启或关闭当前用户的 wordling 开机自启。
+// 参数 enabled 为 true 表示开启，false 表示关闭。
+// 返回：写入开机自启项失败时返回错误，否则返回 nil。
 func (a *App) SetAutoStart(enabled bool) error {
 	if err := platform.SetAutoStart(enabled); err != nil {
 		logging.Warnf("设置开机自启失败（enabled=%v）: %v", enabled, err)

@@ -15,6 +15,9 @@ type QuickAddPayload struct {
 	Word string `json:"word"`
 }
 
+// quickAddFromClipboard 读取剪贴板文本并尝试打开快速添加卡片。
+// 参数：无。
+// 返回：无；设置窗口模式、正在复习或读取失败时会通过桌宠气泡提示。
 func (a *App) quickAddFromClipboard() {
 	if a.settingsOnly || a.store == nil {
 		return
@@ -35,7 +38,9 @@ func (a *App) quickAddFromClipboard() {
 	a.startQuickAdd(text)
 }
 
-// startQuickAdd 打开桌宠窗口里的快速添加卡片。返回 false 表示没有可用的单词。
+// startQuickAdd 打开桌宠窗口里的快速添加卡片，并在需要时让桌宠滑出。
+// 参数 raw 为调用方提供的原始单词文本。
+// 返回：成功打开时为 true；无可用单词、正在复习或数据库未就绪时返回 false。
 func (a *App) startQuickAdd(raw string) bool {
 	if a.settingsOnly || a.store == nil {
 		return false
@@ -64,7 +69,9 @@ func (a *App) startQuickAdd(raw string) bool {
 	return true
 }
 
-// QuickAddDismissed 快速添加卡片关闭后调用：清除进行中状态并收起桌宠。
+// QuickAddDismissed 在快速添加卡片关闭后清除进行中状态，并在没有复习卡片时收起桌宠。
+// 参数：无。
+// 返回：无。
 func (a *App) QuickAddDismissed() {
 	a.mu.Lock()
 	a.quickAddOpen = false
@@ -77,12 +84,18 @@ func (a *App) QuickAddDismissed() {
 	}
 }
 
+// isQuickAddOpen 判断快速添加卡片是否正在显示。
+// 参数：无。
+// 返回：正在显示时为 true。
 func (a *App) isQuickAddOpen() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.quickAddOpen
 }
 
+// emitPetNotice 通过前端事件让桌宠显示一条提示气泡。
+// 参数 text 为气泡文案。
+// 返回：无；前端上下文尚未就绪时不发送。
 func (a *App) emitPetNotice(text string) {
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "pet:notice", text)
