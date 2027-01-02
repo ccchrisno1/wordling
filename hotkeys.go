@@ -26,7 +26,6 @@ const (
 type HotkeyConfig struct {
 	Action             string `json:"action"`
 	Label              string `json:"label"`
-	Description        string `json:"description"`
 	Accelerator        string `json:"accelerator"`
 	DefaultAccelerator string `json:"defaultAccelerator"`
 	Registered         bool   `json:"registered"`
@@ -36,7 +35,6 @@ type HotkeyConfig struct {
 type hotkeyDefinition struct {
 	action             string
 	label              string
-	description        string
 	defaultAccelerator string
 }
 
@@ -44,25 +42,21 @@ var hotkeyDefinitions = []hotkeyDefinition{
 	{
 		action:             hotkeyQuickAdd,
 		label:              "快速添加单词",
-		description:        "复制网页或文档里的单词后按下，自动读取剪贴板并打开添加卡片。",
 		defaultAccelerator: "Ctrl+Alt+Shift+W",
 	},
 	{
 		action:             hotkeyStartReview,
 		label:              "开始复习",
-		description:        "立即开始一组复习；没有到期单词时会提前复习最近的一组。",
 		defaultAccelerator: "Ctrl+Alt+Shift+R",
 	},
 	{
 		action:             hotkeyOpenSettings,
 		label:              "打开软件设置",
-		description:        "打开或激活设置窗口。",
 		defaultAccelerator: "Ctrl+Alt+Shift+S",
 	},
 	{
 		action:             hotkeyToggleDoNotDisturb,
 		label:              "切换勿扰模式",
-		description:        "临时开启或关闭勿扰模式，避免被到点抽查打断。",
 		defaultAccelerator: "Ctrl+Alt+Shift+D",
 	},
 }
@@ -211,7 +205,6 @@ func (a *App) hotkeyConfigs() ([]HotkeyConfig, error) {
 		config := HotkeyConfig{
 			Action:             def.action,
 			Label:              def.label,
-			Description:        def.description,
 			Accelerator:        accelerator,
 			DefaultAccelerator: def.defaultAccelerator,
 		}

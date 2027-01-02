@@ -61,7 +61,6 @@ defineExpose({ focus })
   <div id="chatCard" class="quiz-card chat-card" @keydown="onKeydown">
     <div class="chat-card__head">
       <span class="chat-card__title">和团子聊聊</span>
-      <span class="chat-card__subtitle">说出想看的动作</span>
       <button type="button" class="chat-card__close" aria-label="关闭对话" title="关闭" @click="emit('close')">×</button>
     </div>
     <div ref="listEl" class="chat-card__list">

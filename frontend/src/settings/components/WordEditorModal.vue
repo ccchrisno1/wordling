@@ -2,6 +2,18 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 import { backend, errorText, speak } from '../../shared/wails'
+import {
+  parseDefinitionGroups,
+  parseFormItems,
+  parseTagItems,
+  parseTranslationGroups,
+  serializeDefinitionGroups,
+  serializeFormItems,
+  serializeTagItems,
+  serializeTranslationGroups,
+} from '../wordFields'
+import ChipEditor from './ChipEditor.vue'
+import SenseEditor from './SenseEditor.vue'
 
 const props = defineProps({
   entry: { type: Object, default: null },
@@ -16,22 +28,23 @@ const isEdit = original !== null
 const form = reactive({
   word: props.entry?.word || '',
   phonetic: props.entry?.phonetic || '',
-  translation: props.entry?.translation || '',
-  definition: props.entry?.definition || '',
-  forms: props.entry?.forms || '',
-  tags: props.entry?.tags || '',
 })
+const translationGroups = ref(parseTranslationGroups(props.entry?.translation || ''))
+const definitionGroups = ref(parseDefinitionGroups(props.entry?.definition || ''))
+const formItems = ref(parseFormItems(props.entry?.forms || ''))
+const tagItems = ref(parseTagItems(props.entry?.tags || ''))
 const tab = ref('translation')
 const editing = ref(null)
 const lookup = reactive({
-  text: isEdit
-    ? '编辑已有单词：点击字段右侧的铅笔即可修改。'
-    : '输入英文单词后，会自动从本地 ECDICT 词库匹配词典内容。',
+  text: '',
   kind: '',
 })
 const saving = ref(false)
 const wordEl = ref(null)
-const editorEl = ref(null)
+const senseEditorEl = ref(null)
+const definitionEditorEl = ref(null)
+const formsEditorEl = ref(null)
+const tagsEditorEl = ref(null)
 
 let timer = null
 let seq = 0
@@ -47,21 +60,8 @@ const phonetic = computed(() => {
   const value = form.phonetic.trim().replace(/^\/+|\/+$/g, '')
   return value ? `/${value}/` : '—'
 })
-const text = computed(() => (form[tab.value] || '').trim())
-const emptyHint = computed(() => (
-  tab.value === 'translation'
-    ? '暂无释义，点击右侧铅笔填写'
-    : '暂无英文释义，点击右侧铅笔填写'
-))
-const editHint = computed(() => (
-  tab.value === 'translation'
-    ? '每行一个词性及释义，例如：\nn. 善行, 好处\na. 好的, 优良的'
-    : '每行一条英文释义'
-))
-const tagList = computed(() => (form.tags || '')
-  .split(/\s*[\/,，]\s*/)
-  .map((tag) => tag.trim())
-  .filter(Boolean))
+const translationText = computed(() => serializeTranslationGroups(translationGroups.value))
+const definitionText = computed(() => serializeDefinitionGroups(definitionGroups.value))
 
 function setStatus(message, kind = '') {
   lookup.text = message || ''
@@ -70,10 +70,10 @@ function setStatus(message, kind = '') {
 
 function clearDict() {
   form.phonetic = ''
-  form.translation = ''
-  form.definition = ''
-  form.forms = ''
-  form.tags = ''
+  translationGroups.value = []
+  definitionGroups.value = []
+  formItems.value = []
+  tagItems.value = []
 }
 
 function setTab(value) {
@@ -81,18 +81,30 @@ function setTab(value) {
   editing.value = null
 }
 
+// focusEditor 将焦点放到当前字段的气泡输入框。
 function focusEditor() {
   nextTick(() => {
-    const editor = editorEl.value
-    if (!editor) return
-    editor.focus()
-    if (editor.tagName === 'INPUT') editor.select()
+    if (editing.value === 'translation') senseEditorEl.value?.focus()
+    else if (editing.value === 'definition') definitionEditorEl.value?.focus()
+    else if (editing.value === 'forms') formsEditorEl.value?.focus()
+    else if (editing.value === 'tags') tagsEditorEl.value?.focus()
   })
 }
 
+// toggleField 切换字段的编辑状态；进入释义或英文释义编辑时保证至少有一个词性分组。
 function toggleField(field) {
-  editing.value = editing.value === field ? null : field
-  if (editing.value) focusEditor()
+  if (editing.value === field) {
+    finishField()
+    return
+  }
+  const groups = field === 'translation'
+    ? translationGroups
+    : field === 'definition' ? definitionGroups : null
+  if (groups && !groups.value.length) {
+    groups.value = [{ label: 'n.', meanings: [] }]
+  }
+  editing.value = field
+  focusEditor()
 }
 
 function finishField() {
@@ -120,10 +132,10 @@ function onInput(event) {
   if (!query) {
     clearDict()
     editing.value = null
-    setStatus('输入英文单词后，会自动从本地 ECDICT 词库匹配词典内容。')
+    setStatus('')
     return
   }
-  setStatus('正在本地 ECDICT 词库中查找…')
+  setStatus('正在查询本地词典…')
   timer = setTimeout(async () => {
     if (current !== seq || isEdit || !backend) return
     try {
@@ -131,20 +143,20 @@ function onInput(event) {
       if (current !== seq) return
       if (entry && entry.word) {
         form.phonetic = entry.phonetic || ''
-        form.translation = entry.translation || ''
-        form.definition = entry.definition || ''
-        form.forms = entry.forms || ''
-        form.tags = entry.tags || ''
+        translationGroups.value = parseTranslationGroups(entry.translation || '')
+        definitionGroups.value = parseDefinitionGroups(entry.definition || '')
+        formItems.value = parseFormItems(entry.forms || '')
+        tagItems.value = parseTagItems(entry.tags || '')
         editing.value = null
-        setStatus(`已匹配本地 ECDICT 词条：${entry.word}。点击字段右侧铅笔可修改任意内容。`, 'ok')
+        setStatus('已匹配本地词典', 'ok')
       } else {
         clearDict()
         editing.value = null
-        setStatus('本地 ECDICT 未收录这个单词，可点击铅笔手动填写。', 'warn')
+        setStatus('本地词典未收录', 'warn')
       }
     } catch (error) {
       if (current === seq) {
-        setStatus('查询本地 ECDICT 失败：' + errorText(error), 'error')
+        setStatus('查询本地词典失败：' + errorText(error), 'error')
       }
     }
   }, 350)
@@ -176,8 +188,9 @@ async function save() {
     showToast('请输入英文单词', 'error')
     return
   }
-  if (!form.translation.trim()) {
-    showToast('请点击“释义”右侧的铅笔填写中文释义', 'error')
+  const translation = translationText.value
+  if (!translation) {
+    showToast('请至少填写一条中文释义', 'error')
     return
   }
   saving.value = true
@@ -186,10 +199,10 @@ async function save() {
       originalWord: original === null ? '' : original,
       word,
       phonetic: form.phonetic.trim(),
-      translation: form.translation,
-      definition: form.definition,
-      forms: form.forms.trim(),
-      tags: form.tags.trim(),
+      translation,
+      definition: definitionText.value,
+      forms: serializeFormItems(formItems.value),
+      tags: serializeTagItems(tagItems.value),
     })
     cancelLookup()
     showToast(isEdit ? `已保存：${word}` : `已添加：${word}`)
@@ -243,7 +256,7 @@ onBeforeUnmount(() => {
               ref="wordEl"
               v-model="form.word"
               type="text"
-              placeholder="输入英文单词，例如 good"
+              placeholder="输入英文单词"
               autocomplete="off"
               @input="onInput"
               @keydown="onKeydown"
@@ -258,6 +271,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div
+          v-if="lookup.text"
           id="wordLookupStatus"
           class="word-lookup__status"
           :class="lookup.kind ? `word-lookup__status--${lookup.kind}` : ''"
@@ -283,17 +297,29 @@ onBeforeUnmount(() => {
         <div id="wordDict" class="word-dict">
           <div class="word-def-panel">
             <div class="word-def-panel__content">
-              <textarea
-                v-if="editing === tab"
-                ref="editorEl"
-                v-model="form[tab]"
-                class="dict-editor word-def-editor"
-                :rows="tab === 'translation' ? 5 : 4"
-                :placeholder="editHint"
-                @keydown.esc.stop.prevent="finishField"
-              ></textarea>
-              <pre v-else-if="text" class="word-def-text">{{ text }}</pre>
-              <span v-else class="dict-placeholder">{{ emptyHint }}</span>
+              <SenseEditor
+                v-if="editing === 'translation' && tab === 'translation'"
+                ref="senseEditorEl"
+                v-model="translationGroups"
+                @finish="finishField"
+              />
+              <SenseEditor
+                v-else-if="editing === 'definition' && tab === 'definition'"
+                ref="definitionEditorEl"
+                v-model="definitionGroups"
+                variant="block"
+                placeholder="添加英文释义"
+                aria-label="英文释义"
+                @finish="finishField"
+              />
+              <template v-else-if="tab === 'translation'">
+                <pre v-if="translationText" class="word-def-text">{{ translationText }}</pre>
+                <span v-else class="dict-placeholder">暂无释义</span>
+              </template>
+              <template v-else>
+                <pre v-if="definitionText" class="word-def-text">{{ definitionText }}</pre>
+                <span v-else class="dict-placeholder">暂无英文释义</span>
+              </template>
             </div>
             <button
               class="dict-pencil"
@@ -306,18 +332,18 @@ onBeforeUnmount(() => {
 
           <div class="word-section__title">词形变化</div>
           <div class="word-inline-section">
-            <input
+            <ChipEditor
               v-if="editing === 'forms'"
-              ref="editorEl"
-              v-model="form.forms"
-              type="text"
-              class="dict-editor"
-              placeholder="例如：最高级：best；比较级：better"
-              @keydown.enter.stop.prevent="finishField"
-              @keydown.esc.stop.prevent="finishField"
+              ref="formsEditorEl"
+              v-model="formItems"
+              placeholder="添加词形变化"
+              aria-label="词形变化"
+              @finish="finishField"
             />
-            <div v-else-if="form.forms.trim()" class="word-forms-text">{{ form.forms.trim() }}</div>
-            <span v-else class="dict-placeholder">暂无词形变化，点击右侧铅笔填写</span>
+            <div v-else-if="formItems.length" class="word-chips">
+              <span v-for="(item, index) in formItems" :key="index" class="word-tag">{{ item }}</span>
+            </div>
+            <span v-else class="dict-placeholder">暂无词形变化</span>
             <button
               class="dict-pencil"
               type="button"
@@ -329,20 +355,18 @@ onBeforeUnmount(() => {
 
           <div class="word-section__title">标签</div>
           <div class="word-inline-section">
-            <input
+            <ChipEditor
               v-if="editing === 'tags'"
-              ref="editorEl"
-              v-model="form.tags"
-              type="text"
-              class="dict-editor"
-              placeholder="例如：中考 / 高考 / 雅思"
-              @keydown.enter.stop.prevent="finishField"
-              @keydown.esc.stop.prevent="finishField"
+              ref="tagsEditorEl"
+              v-model="tagItems"
+              placeholder="添加标签"
+              aria-label="标签"
+              @finish="finishField"
             />
-            <div v-else-if="tagList.length" class="word-tags">
-              <span v-for="tag in tagList" :key="tag" class="word-tag">{{ tag }}</span>
+            <div v-else-if="tagItems.length" class="word-chips">
+              <span v-for="(tag, index) in tagItems" :key="index" class="word-tag">{{ tag }}</span>
             </div>
-            <span v-else class="dict-placeholder">暂无标签，点击右侧铅笔填写</span>
+            <span v-else class="dict-placeholder">暂无标签</span>
             <button
               class="dict-pencil"
               type="button"

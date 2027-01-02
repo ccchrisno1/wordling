@@ -177,3 +177,10 @@ func IsPetSnapHidden() bool {
 	defer hitMu.Unlock()
 	return snapHidden
 }
+
+// IsPetDndConcealed 返回桌宠是否因勿扰模式被完全隐藏。
+func IsPetDndConcealed() bool {
+	hitMu.Lock()
+	defer hitMu.Unlock()
+	return dndConcealed
+}

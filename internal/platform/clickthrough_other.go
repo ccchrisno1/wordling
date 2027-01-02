@@ -24,6 +24,7 @@ func SetWindowTopmostAt(hwnd uintptr, x, y int32)         {}
 func WorkAreaForWindow(hwnd uintptr) (Rect, bool)         { return Rect{}, false }
 func PetBodyRectScreen(hwnd uintptr) (Rect, bool)         { return Rect{}, false }
 func IsPetSnapHidden() bool                               { return false }
+func IsPetDndConcealed() bool                             { return false }
 
 func MainWindowHandle() uintptr                     { return 0 }
 func GetDPIScale(hwnd uintptr) float64              { return 1 }

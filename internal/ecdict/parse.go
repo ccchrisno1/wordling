@@ -128,16 +128,26 @@ func BuildData(word, phonetic, translation, definition, forms, tags string) Data
 	}
 }
 
+// posFromDefinition 在中文释义没有词性标记时，从英文释义行首的词性标记推导词性。
 func posFromDefinition(definition string) string {
-	wnLabels := map[string]string{"n.": "n.", "v.": "v.", "a.": "adj.", "s.": "adj.", "r.": "adv."}
+	aliases := map[string]string{"s.": "adj.", "r.": "adv.", "r": "adv."}
 	seen := map[string]bool{}
 	order := make([]string, 0, 2)
 	for _, line := range nonEmptyLines(definition) {
-		m := posPrefixRe.FindStringSubmatch(line)
-		if m == nil {
+		key := ""
+		if m := posPrefixRe.FindStringSubmatch(line); m != nil {
+			key = strings.ToLower(m[1])
+		} else if rest := strings.TrimSpace(line); len(rest) > 1 &&
+			(rest[0] == 'r' || rest[0] == 'R') && (rest[1] == ' ' || rest[1] == '\t') {
+			key = "r"
+		}
+		if key == "" {
 			continue
 		}
-		label, ok := wnLabels[strings.ToLower(m[1])]
+		label, ok := posLabels[key]
+		if !ok {
+			label, ok = aliases[key]
+		}
 		if !ok || seen[label] {
 			continue
 		}

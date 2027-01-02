@@ -280,12 +280,6 @@ html, body {
   font-size: 13px;
   line-height: 1.55;
 }
-.quick-add-card__hint {
-  margin-top: 5px;
-  color: #95a5a6;
-  font-size: 10px;
-  line-height: 1.4;
-}
 .quick-add-card .quiz-card__actions { margin-top: 8px; }
 
 /* ===== 对话面板 ===== */
@@ -303,10 +297,6 @@ html, body {
   color: #2c3e50;
   font-size: 14px;
   font-weight: 700;
-}
-.chat-card__subtitle {
-  color: #95a5a6;
-  font-size: 10px;
 }
 .chat-card__close {
   margin-left: auto;

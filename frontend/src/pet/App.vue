@@ -721,9 +721,8 @@ onBeforeUnmount(() => {
           class="quiz-card__input quick-add-card__translation"
           rows="3"
           :disabled="quickAdd.lookupLoading || quickAdd.saving"
-          placeholder="中文释义（可修改后保存）"
+          placeholder="中文释义"
         ></textarea>
-        <div class="quick-add-card__hint">Enter 保存 · Shift+Enter 换行 · Esc 取消</div>
         <div class="quiz-card__actions">
           <button id="btnQuickAddSave" class="btn btn--primary" type="button" :disabled="quickAdd.lookupLoading || quickAdd.saving" @click="saveQuick">保存</button>
           <button id="btnQuickAddCancel" class="btn btn--ghost" type="button" :disabled="quickAdd.saving" @click="closeQuick()">取消</button>

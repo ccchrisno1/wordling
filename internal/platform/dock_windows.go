@@ -29,10 +29,21 @@ var (
 	hoverOutTicks       int
 	animGen             uint64 // 窗口移动动画的代号；递增即可取消旧动画
 	doNotDisturbEnabled bool
+	dndConcealed        bool
+	dndRestoreX         int32
+	dndRestoreY         int32
+	dndRestoreValid     bool
 )
 
-// SetDoNotDisturb 开启或关闭勿扰模式。开启时收起已经展开的桌宠（测验卡片保持时除外）；
-// 收起后仍可左键点击露出的身体手动展开。
+const (
+	dndConcealX = -20000
+	dndConcealY = -20000
+)
+
+// SetDoNotDisturb 开启或关闭勿扰模式。开启时完全隐藏空闲桌宠；卡片还在显示时等卡片结束后再隐藏，
+// 关闭时恢复到隐藏前的位置。
+// 参数 hwnd 为桌宠窗口句柄，enabled 为 true 表示开启勿扰模式。
+// 返回：无。
 func SetDoNotDisturb(hwnd uintptr, enabled bool) {
 	hitMu.Lock()
 	doNotDisturbEnabled = enabled
@@ -40,13 +51,72 @@ func SetDoNotDisturb(hwnd uintptr, enabled bool) {
 		hoverHoldValid = false
 		hoverOutTicks = 0
 	}
-	// 用户主动打开的测验卡/快速添加卡片由前端关闭后调用 HidePetAfterQuiz 收起；
-	// 勿扰模式只收起闲置的桌宠，不打断用户当前正在看的卡片。
 	hold := holdVisible
+	concealed := dndConcealed
 	hitMu.Unlock()
-	if enabled && hwnd != 0 && !hold {
-		retractSnapEdge(hwnd)
+	if hwnd == 0 {
+		return
 	}
+	if enabled {
+		if !hold {
+			concealPetForDND(hwnd)
+		}
+		return
+	}
+	if concealed {
+		restorePetFromDND(hwnd)
+	}
+}
+
+func petAtDNDConcealSpot(hwnd uintptr) bool {
+	wr := GetWindowBounds(hwnd)
+	return wr.Left == dndConcealX && wr.Top == dndConcealY
+}
+
+// concealPetForDND 记住桌宠当前窗口位置并把它移到屏幕外，保证完全不露出。
+func concealPetForDND(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	wr := GetWindowBounds(hwnd)
+	if wr.Left == dndConcealX && wr.Top == dndConcealY {
+		hitMu.Lock()
+		dndConcealed = true
+		hitMu.Unlock()
+		return
+	}
+	hitMu.Lock()
+	dndRestoreX = wr.Left
+	dndRestoreY = wr.Top
+	dndRestoreValid = true
+	dndConcealed = true
+	hitMu.Unlock()
+	cancelWindowAnimation()
+	MoveWindowToPosition(hwnd, dndConcealX, dndConcealY)
+	logInfof("勿扰模式：桌宠已完全隐藏: x=%d y=%d", dndConcealX, dndConcealY)
+}
+
+// restorePetFromDND 把因勿扰模式隐藏的桌宠恢复到隐藏前的位置；没有保存位置时回退到默认停靠。
+func restorePetFromDND(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	hitMu.Lock()
+	concealed := dndConcealed
+	x, y, valid := dndRestoreX, dndRestoreY, dndRestoreValid
+	dndConcealed = false
+	dndRestoreValid = false
+	hitMu.Unlock()
+	if !concealed {
+		return
+	}
+	cancelWindowAnimation()
+	if !valid {
+		DockPetToRightEdge(hwnd)
+		return
+	}
+	MoveWindowToPosition(hwnd, x, y)
+	logInfof("勿扰模式：桌宠恢复显示: x=%d y=%d", x, y)
 }
 
 // startWindowAnimation 用 easeOutCubic 缓动把窗口移动到目标位置。
@@ -138,6 +208,8 @@ func DockPetToRightEdge(hwnd uintptr) bool {
 	holdVisible = false
 	hoverHoldValid = false
 	hoverOutTicks = 0
+	dndConcealed = false
+	dndRestoreValid = false
 	hitMu.Unlock()
 	logInfof("桌宠已停靠右边缘: x=%d y=%d", x, y)
 	return true
@@ -325,10 +397,11 @@ func updateSnapAutoHide(hwnd uintptr, cp point, dragging bool) {
 	edge := snapEdge
 	hidden := snapHidden
 	hold := holdVisible
+	concealed := dndConcealed
 	valid := hoverHoldValid
 	hr := hoverHoldRect
 	hitMu.Unlock()
-	if edge == edgeNone {
+	if concealed || edge == edgeNone {
 		return
 	}
 	if !hidden && hold {
@@ -355,17 +428,26 @@ func updateSnapAutoHide(hwnd uintptr, cp point, dragging bool) {
 	}
 }
 
-// ShowPetForQuiz 在测验开始时调用：如果桌宠吸附在边缘，就用动画移动到测验卡完整可见的位置，
-// 并保持到 HidePetAfterQuiz（测验结束）为止。
+// ShowPetForQuiz 在需要展示卡片时调用：从勿扰隐藏中恢复桌宠，吸附在边缘时滑到卡片位置，
+// 并保持到 HidePetAfterQuiz（卡片结束）为止。
 func ShowPetForQuiz(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
 	}
 	hitMu.Lock()
+	concealed := dndConcealed
+	hitMu.Unlock()
+	if concealed {
+		restorePetFromDND(hwnd)
+	}
+	hitMu.Lock()
 	edge := snapEdge
 	hitMu.Unlock()
 	if edge == edgeNone {
-		return false // 自由停留的桌宠本来就在桌面上完整显示
+		hitMu.Lock()
+		holdVisible = true
+		hitMu.Unlock()
+		return false
 	}
 	work, ok := monitorWorkArea(hwnd)
 	if !ok {
@@ -390,8 +472,10 @@ func ShowPetForQuiz(hwnd uintptr) bool {
 	return true
 }
 
-// HidePetAfterQuiz 在测验结束/关闭后调用：解除测验保持；
-// 如果桌宠吸附在边缘且鼠标不在其悬停区域，就动画缩回（否则交给 updateSnapAutoHide 在鼠标离开后收起）。
+// HidePetAfterQuiz 在卡片结束或关闭后调用：解除卡片保持；勿扰模式下完全隐藏桌宠；
+// 否则桌宠吸附在边缘且鼠标不在其悬停区域时用动画缩回，否则交给 updateSnapAutoHide 在鼠标离开后收起。
+// 参数 hwnd 为桌宠窗口句柄。
+// 返回：桌宠被收起或完全隐藏时为 true，否则为 false。
 func HidePetAfterQuiz(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
@@ -402,7 +486,31 @@ func HidePetAfterQuiz(hwnd uintptr) bool {
 	hidden := snapHidden
 	valid := hoverHoldValid
 	hr := hoverHoldRect
+	dnd := doNotDisturbEnabled
+	concealed := dndConcealed
 	hitMu.Unlock()
+	if dnd {
+		if concealed && petAtDNDConcealSpot(hwnd) {
+			return true
+		}
+		if edge != edgeNone {
+			if work, ok := monitorWorkArea(hwnd); ok {
+				wr := GetWindowBounds(hwnd)
+				pr, scale := effectivePetRect(hwnd, wr.Right-wr.Left)
+				if tx, ty, ok := hiddenTarget(edge, wr, work, pr, scale); ok {
+					cancelWindowAnimation()
+					MoveWindowToPosition(hwnd, tx, ty)
+					hitMu.Lock()
+					snapHidden = true
+					hoverHoldValid = false
+					hoverOutTicks = 0
+					hitMu.Unlock()
+				}
+			}
+		}
+		concealPetForDND(hwnd)
+		return true
+	}
 	if edge == edgeNone || hidden {
 		return false
 	}

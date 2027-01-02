@@ -1,5 +1,6 @@
 /* ===== wordling 设置窗口（独立进程的标准桌面窗口） ===== */
 * { margin: 0; padding: 0; box-sizing: border-box; }
+:root { --field-height: 40px; }
 html, body {
   width: 100%;
   height: 100%;
@@ -465,14 +466,11 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.word-def-editor { min-height: 112px; resize: vertical; line-height: 1.65; }
 .word-section__title { margin: 14px 0 8px; color: #66737f; font-size: 13px; font-weight: 600; }
 .word-inline-section { display: flex; align-items: flex-start; gap: 8px; min-height: 30px; }
-.word-inline-section > .dict-editor,
-.word-inline-section > .word-forms-text,
-.word-inline-section > .word-tags { flex: 1 1 auto; min-width: 0; }
-.word-forms-text { padding: 3px 0; color: #4d5a66; font-size: 13px; line-height: 1.7; }
-.word-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.word-inline-section > .chip-editor,
+.word-inline-section > .word-chips { flex: 1 1 auto; min-width: 0; }
+.word-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 3px 0; }
 .word-tag {
   padding: 4px 16px;
   border: 1px solid #c9dbea;
@@ -481,6 +479,111 @@ body {
   color: #416b8c;
   font-size: 12px;
 }
+.chip-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--field-height);
+  padding: 6px 8px;
+  border: 1px solid #b9d7ec;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(93, 173, 226, 0.12);
+}
+.chip-editor:focus-within {
+  border-color: #5dade2;
+  box-shadow: 0 0 0 2px rgba(93, 173, 226, 0.16);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 6px 3px 10px;
+  border: 1px solid #c9dbea;
+  border-radius: 999px;
+  background: #f4f9fd;
+  color: #416b8c;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.chip-editor--block .chip {
+  align-items: flex-start;
+  border-radius: 12px;
+}
+.chip__text { white-space: normal; overflow-wrap: anywhere; }
+.chip__remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #7f97aa;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chip__remove:hover { background: #e3eef8; color: #2478b3; }
+.chip-editor__input {
+  flex: 1 1 120px;
+  min-width: 96px;
+  padding: 3px 4px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #34495e;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sense-editor { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.sense-group { display: flex; align-items: flex-start; gap: 6px; }
+.sense-group__pos {
+  flex: none;
+  max-width: 128px;
+  height: var(--field-height);
+  padding: 0 6px;
+  border: 1px solid #c9dbea;
+  border-radius: 7px;
+  background: #f7fbff;
+  color: #416b8c;
+  font-family: inherit;
+  font-size: 12px;
+}
+.sense-group__meanings { flex: 1 1 auto; min-width: 0; }
+.sense-group__remove {
+  flex: none;
+  width: 26px;
+  height: var(--field-height);
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #8fa1b0;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.sense-group__remove:hover { background: #fdecea; color: #c0392b; }
+.sense-editor__add {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: #3498db;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sense-editor__add:hover { color: #2478b3; }
 .dict-placeholder { color: #a5b4c0; font-size: 12px; }
 .dict-pencil {
   flex: none;
@@ -496,18 +599,6 @@ body {
   cursor: pointer;
 }
 .dict-pencil:hover { background: #eaf4fd; color: #2478b3; }
-.dict-editor {
-  width: 100%;
-  padding: 7px 9px;
-  border: 1px solid #b9d7ec;
-  border-radius: 7px;
-  background: #fff;
-  color: #34495e;
-  font-family: inherit;
-  font-size: 13px;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(93,173,226,0.12);
-}
 /* ===== 模态框（新建/编辑） ===== */
 .modal {
   position: fixed;
@@ -685,7 +776,6 @@ body {
 }
 .hotkey-row__text { min-width: 0; }
 .hotkey-row__label { color: #2c3e50; font-size: 13px; line-height: 1.5; }
-.hotkey-row__desc { margin-top: 3px; color: #7f97aa; font-size: 11px; line-height: 1.5; }
 .hotkey-row__status { margin-top: 4px; color: #95a5a6; font-size: 11px; line-height: 1.4; }
 .hotkey-row__status.is-ok { color: #1e8e5a; }
 .hotkey-row__status.is-error { color: #c0392b; }
@@ -716,7 +806,6 @@ body {
   color: #2478b3;
   box-shadow: 0 0 0 2px rgba(93, 173, 226, 0.16);
 }
-.settings-hint { margin: 2px 0 8px; color: #95a5a6; font-size: 11px; line-height: 1.6; }
 .hotkey-empty { padding: 18px; color: #95a5a6; font-size: 12px; text-align: center; }
 .switch { position: relative; flex: none; display: inline-block; width: 44px; height: 24px; cursor: pointer; }
 .switch input { position: absolute; width: 0; height: 0; opacity: 0; }

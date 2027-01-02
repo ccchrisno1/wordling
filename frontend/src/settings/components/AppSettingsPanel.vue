@@ -41,8 +41,8 @@ let pollTimer = null
 
 const dndHint = computed(() => (
   settings.gameDetected
-    ? '检测到游戏正在运行，已自动开启。'
-    : '开启后桌宠不会滑出，也不会主动提问。'
+    ? '检测到游戏，已自动开启'
+    : ''
 ))
 const updateLabel = computed(() => {
   if (checking.value) return '检查中…'
@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
         <div class="settings-row">
           <div class="settings-row__text">
             <span class="settings-row__label">勿扰模式</span>
-            <span id="doNotDisturbDescription" class="settings-row__hint">{{ dndHint }}</span>
+            <span v-if="dndHint" id="doNotDisturbDescription" class="settings-row__hint">{{ dndHint }}</span>
           </div>
           <label class="switch" aria-label="勿扰模式">
             <input
@@ -244,7 +244,6 @@ onBeforeUnmount(() => {
           >
             <div class="hotkey-row__text">
               <div class="hotkey-row__label">{{ item.label || '快捷键' }}</div>
-              <div v-if="item.description" class="hotkey-row__desc">{{ item.description }}</div>
               <div class="hotkey-row__status" :class="rowStatus(item).kind">
                 {{ rowStatus(item).text }}
               </div>
@@ -260,7 +259,6 @@ onBeforeUnmount(() => {
             >{{ buttonLabel(item) }}</button>
           </div>
         </div>
-        <p class="settings-hint">点击快捷键后按下新的组合键（至少包含 Ctrl、Alt、Shift、Win 之一）；按 Esc 取消，按 Backspace 清除当前快捷键。</p>
       </section>
     </div>
 

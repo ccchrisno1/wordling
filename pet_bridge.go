@@ -136,7 +136,7 @@ func (m *petManager) runOverlayLoop() {
 		if stopping {
 			return
 		}
-		if hwnd == 0 || !activated || (platform.IsPetSnapHidden() && !cardVisible) {
+		if hwnd == 0 || !activated || platform.IsPetDndConcealed() || (platform.IsPetSnapHidden() && !cardVisible) {
 			platform.SetWindowPassThrough(cardHwnd, true)
 			platform.MoveWindowToPosition(cardHwnd, offscreen, offscreen)
 			continue

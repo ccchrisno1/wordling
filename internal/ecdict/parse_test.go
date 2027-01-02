@@ -179,3 +179,33 @@ func TestLookupEmbeddedECDICT(t *testing.T) {
 		t.Fatalf("不存在的词应返回 nil,nil: entry=%v err=%v", missing, err)
 	}
 }
+
+func TestBuildDataRecognizesDefinitionOnlyPosLabels(t *testing.T) {
+	cases := []struct {
+		name       string
+		definition string
+		want       string
+	}{
+		{
+			name:       "standard labels",
+			definition: "adj. having desirable qualities\nadv. in a good manner",
+			want:       "adj. / adv.",
+		},
+		{
+			name:       "wordnet satellite and bare adverb",
+			definition: "s. causing one to believe what is not true\nr definitely or positively",
+			want:       "adj. / adv.",
+		},
+		{
+			name:       "plain text without a label",
+			definition: "a custom definition without a label",
+			want:       "",
+		},
+	}
+	for _, tc := range cases {
+		data := BuildData("test", "", "测试", tc.definition, "", "")
+		if data.Pos != tc.want {
+			t.Fatalf("%s: Pos = %q, want %q", tc.name, data.Pos, tc.want)
+		}
+	}
+}
