@@ -1006,9 +1006,11 @@ func TestSettingsChildEnv(t *testing.T) {
 	t.Setenv("devserver", "localhost:34115")
 	t.Setenv("WORDLING_MODE", "pet")
 	t.Setenv("WORDLING_PARENT_PID", "1")
+	t.Setenv(settingsTabEnv, settingsTabPlan)
 
-	env := settingsChildEnv()
-	foundMode, foundPID := false, false
+	env := settingsChildEnv(settingsTabWords)
+	foundMode, foundPID, foundTab := false, false, false
+	tabCount := 0
 	for _, kv := range env {
 		parts := strings.SplitN(kv, "=", 2)
 		key := strings.ToUpper(parts[0])
@@ -1021,8 +1023,17 @@ func TestSettingsChildEnv(t *testing.T) {
 		if key == "WORDLING_PARENT_PID" && len(parts) == 2 && parts[1] == strconv.Itoa(os.Getpid()) {
 			foundPID = true
 		}
+		if key == settingsTabEnv {
+			tabCount++
+			if len(parts) == 2 && parts[1] == settingsTabWords {
+				foundTab = true
+			}
+		}
 	}
-	if !foundMode || !foundPID {
-		t.Fatalf("子进程环境缺少模式或父进程 PID: mode=%v pid=%v", foundMode, foundPID)
+	if !foundMode || !foundPID || !foundTab {
+		t.Fatalf("子进程环境缺少模式、父进程 PID 或目标标签: mode=%v pid=%v tab=%v", foundMode, foundPID, foundTab)
+	}
+	if tabCount != 1 {
+		t.Fatalf("子进程环境应只有一个目标标签变量，实际 %d 个", tabCount)
 	}
 }

@@ -58,6 +58,9 @@ func main() {
 	app := NewApp()
 	app.settingsOnly = settingsOnly
 	app.parentPID = parentPID
+	if settingsOnly {
+		app.queueSettingsTab(normalizeSettingsTab(os.Getenv(settingsTabEnv)))
+	}
 
 	assets, err := fs.Sub(frontendFS, "frontend/dist")
 	if err != nil {

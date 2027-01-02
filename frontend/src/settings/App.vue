@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
 
-import { backend, errorText } from '../shared/wails'
+import { backend, errorText, onEvent } from '../shared/wails'
 import AboutPanel from './components/AboutPanel.vue'
 import AppSettingsPanel from './components/AppSettingsPanel.vue'
 import PlanPanel from './components/PlanPanel.vue'
@@ -10,7 +10,7 @@ import WordsPanel from './components/WordsPanel.vue'
 const tabs = [
   { id: 'plan', label: '复习计划' },
   { id: 'words', label: '单词库', badge: true },
-  { id: 'app', label: '通用' },
+  { id: 'app', label: '设置' },
   { id: 'about', label: '关于' },
 ]
 
@@ -26,6 +26,7 @@ const overview = reactive({
 })
 const toast = reactive({ visible: false, text: '', kind: 'ok' })
 let timer = null
+let offSettingsTab = () => {}
 
 const wordCount = computed(() => Number(overview.totalWords) || 0)
 
@@ -66,10 +67,26 @@ function selectTab(name) {
   if (name === 'plan' || name === 'about') loadPlan()
 }
 
-onMounted(loadPlan)
+// consumeSettingsTab 读取后端保留的标签切换请求；请求可能早于事件监听注册而到达。
+async function consumeSettingsTab() {
+  if (!backend || typeof backend.ConsumeSettingsTab !== 'function') return
+  try {
+    const name = await backend.ConsumeSettingsTab()
+    if (name && tabs.some((item) => item.id === name)) selectTab(name)
+  } catch (error) {
+    console.warn('读取设置标签请求失败', error)
+  }
+}
+
+onMounted(() => {
+  offSettingsTab = onEvent('settings:tab-requested', consumeSettingsTab)
+  consumeSettingsTab()
+  loadPlan()
+})
 
 onBeforeUnmount(() => {
   clearTimeout(timer)
+  offSettingsTab()
 })
 </script>
 

@@ -120,6 +120,38 @@ func TestBuildInfoRequiresAsset(t *testing.T) {
 	}
 }
 
+func TestBuildInfoRequiresInstallerDigest(t *testing.T) {
+	item := installerAsset([]byte("x"), "https://example.test/installer.exe")
+	item.Digest = ""
+	if _, err := buildInfo("0.2.2", makeRelease("v0.2.3", item)); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Fatalf("buildInfo error = %v, want missing SHA-256 error", err)
+	}
+}
+
+func TestUpdateDownloadsFromLatestInstallerURL(t *testing.T) {
+	const apiDownload = "https://github.com/ccchrisno1/wordling/releases/download/v9.9.9/wordling-amd64-installer.exe"
+	data := payload()
+	rel := makeRelease("v9.9.9", installerAsset(data, apiDownload))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(rel)
+	}))
+	defer server.Close()
+
+	a, _ := newTestApp(t)
+	a.update.endpoint = server.URL
+	a.update.client = server.Client()
+	info, err := a.CheckUpdate()
+	if err != nil {
+		t.Fatalf("CheckUpdate error: %v", err)
+	}
+	if info.DownloadURL != latestInstallerURL {
+		t.Fatalf("DownloadURL = %q, want %q", info.DownloadURL, latestInstallerURL)
+	}
+	if latestInstallerURL != "https://github.com/ccchrisno1/wordling/releases/latest/download/wordling-amd64-installer.exe" {
+		t.Fatalf("latestInstallerURL = %q", latestInstallerURL)
+	}
+}
+
 func TestParseDigest(t *testing.T) {
 	valid := "sha256:" + strings.Repeat("ab", 32)
 	hash, err := parseDigest(valid)

@@ -49,10 +49,12 @@ type App struct {
 	doNotDisturbMu sync.Mutex
 	doNotDisturb   doNotDisturbState
 
-	settingsOnly bool
-	parentPID    int
-	settingsMu   sync.Mutex
-	settingsProc *os.Process
+	settingsOnly       bool
+	parentPID          int
+	settingsMu         sync.Mutex
+	settingsProc       *os.Process
+	settingsTabMu      sync.Mutex
+	pendingSettingsTab string
 
 	pet    *petManager
 	update updater
@@ -83,6 +85,7 @@ func (a *App) startup(ctx context.Context) {
 	a.dataDir = filepath.Dir(dbFile)
 
 	if a.settingsOnly {
+		a.installSettingsTabHook()
 		logging.Infof("wordling 设置窗口后端已启动，pid=%d，数据库=%s", os.Getpid(), dbFile)
 		if a.parentPID > 0 {
 			go func() {
@@ -130,6 +133,7 @@ func (a *App) domReady(context.Context) {
 		platform.SetWindowIcon(hwnd)
 	}
 	if a.settingsOnly {
+		a.installSettingsTabHook()
 		return
 	}
 	go func() {

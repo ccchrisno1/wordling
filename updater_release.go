@@ -13,8 +13,11 @@ import (
 )
 
 const (
-	releaseAPI = "https://api.github.com/repos/ccchrisno1/wordling/releases/latest"
-	userAgent  = "wordling-updater"
+	githubRepository      = "ccchrisno1/wordling"
+	windowsInstallerAsset = "wordling-amd64-installer.exe"
+	releaseAPI            = "https://api.github.com/repos/" + githubRepository + "/releases/latest"
+	latestInstallerURL    = "https://github.com/" + githubRepository + "/releases/latest/download/" + windowsInstallerAsset
+	userAgent             = "wordling-updater"
 )
 
 // UpdateInfo 是“检查更新”返回给前端的结果；HasUpdate 为 true 时下载字段有效。
@@ -123,8 +126,11 @@ func buildInfo(current string, rel release) (UpdateInfo, error) {
 		if _, err := parseDigest(selected.Digest); err != nil {
 			return UpdateInfo{}, err
 		}
-		if selected.Size <= 0 && strings.TrimSpace(selected.Digest) == "" {
-			return UpdateInfo{}, errors.New("GitHub Release 安装包缺少文件大小和 SHA-256 摘要")
+		if selected.Size <= 0 {
+			return UpdateInfo{}, errors.New("GitHub Release 安装包缺少文件大小，无法校验更新完整性")
+		}
+		if strings.TrimSpace(selected.Digest) == "" {
+			return UpdateInfo{}, errors.New("GitHub Release 安装包缺少 SHA-256 摘要，无法安全校验更新")
 		}
 		if strings.TrimSpace(selected.URL) == "" {
 			return UpdateInfo{}, errors.New("GitHub Release 安装包缺少下载地址")
@@ -137,6 +143,21 @@ func buildInfo(current string, rel release) (UpdateInfo, error) {
 		return UpdateInfo{}, fmt.Errorf("GitHub Release %s 未找到适用于当前系统的 Windows 安装包", rel.Tag)
 	}
 	return info, nil
+}
+
+// preferLatestInstallerURL 把 GitHub API 返回的 Windows 安装包地址替换为固定的 latest 下载入口。
+// 参数 info 为 buildInfo 的结果；仅当资产名匹配且 API 下载地址属于当前仓库时替换，避免改写测试或旧命名资产。
+// 返回：可能更新了 DownloadURL 的副本；若检查与下载之间发布了新 Release，大小或摘要变化会被下载校验拦截。
+func preferLatestInstallerURL(info UpdateInfo) UpdateInfo {
+	if !info.HasUpdate || !strings.EqualFold(strings.TrimSpace(info.AssetName), windowsInstallerAsset) {
+		return info
+	}
+	prefix := "https://github.com/" + githubRepository + "/releases/download/"
+	if !strings.HasPrefix(strings.TrimSpace(info.DownloadURL), prefix) {
+		return info
+	}
+	info.DownloadURL = latestInstallerURL
+	return info
 }
 
 // selectAsset 从 Release 资产中选择当前 CPU 架构的安装包；优先应用的新旧安装包命名。

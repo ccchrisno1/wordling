@@ -10,6 +10,7 @@ func TestCustomWindowMessagesAreUnique(t *testing.T) {
 		"wmHotkeyUpdate":   wmHotkeyUpdate,
 		"wmActivateWindow": wmActivateWindow,
 		"wmTrayCallback":   wmTrayCallback,
+		"wmSettingsTab":    wmSettingsTab,
 	}
 	seen := make(map[uint32]string, len(messages))
 	for name, id := range messages {

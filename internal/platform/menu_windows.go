@@ -33,6 +33,12 @@ var (
 	menuGameDetected       bool
 )
 
+type petMenuItem struct {
+	id    uintptr
+	text  string
+	flags uintptr
+}
+
 // SetDoNotDisturbMenuState 更新原生菜单里的勿扰模式和自动勿扰提示。
 func SetDoNotDisturbMenuState(active, gameDetected bool) {
 	menuStateMu.Lock()
@@ -63,33 +69,7 @@ func showPetContextMenuOnUIThread(hwnd uintptr) int {
 	doNotDisturbActive, gameDetected := menuDoNotDisturbActive, menuGameDetected
 	menuStateMu.Unlock()
 
-	doNotDisturbLabel := "勿扰模式"
-	doNotDisturbFlags := uintptr(mfString)
-	if doNotDisturbActive {
-		doNotDisturbFlags |= mfChecked
-	}
-	if gameDetected {
-		doNotDisturbLabel = "勿扰模式（检测到游戏）"
-		doNotDisturbFlags |= mfGrayed
-	}
-	type menuItem struct {
-		id    uintptr
-		text  string
-		flags uintptr
-	}
-	startFlags := uintptr(mfString)
-	if doNotDisturbActive {
-		startFlags |= mfGrayed
-	}
-	labels := []menuItem{
-		{PetMenuStartReview, "开始复习", startFlags},
-		{PetMenuChat, "对话", mfString},
-		{PetMenuToggleDoNotDisturb, doNotDisturbLabel, doNotDisturbFlags},
-		{0, "", mfSeparator},
-		{PetMenuSettings, "设置", mfString},
-		{PetMenuExit, "退出", mfString},
-	}
-	for _, item := range labels {
+	for _, item := range buildPetMenuItems(doNotDisturbActive, gameDetected) {
 		if item.flags&mfSeparator != 0 {
 			procAppendMenuW.Call(menu, mfSeparator, 0, 0)
 			continue
@@ -114,4 +94,35 @@ func showPetContextMenuOnUIThread(hwnd uintptr) int {
 	// TrackPopupMenu 之后投递一个无害消息，避免菜单残留。
 	procPostMessageW.Call(hwnd, wmNull, 0, 0)
 	return int(cmd)
+}
+
+// buildPetMenuItems 生成桌宠和托盘共用的原生右键菜单项。
+// doNotDisturbActive 表示勿扰已开启（显示勾选并禁用“开始复习”），gameDetected 表示检测到游戏（禁用勿扰并显示提示）。
+// 设置窗口的四个标签作为独立菜单项，挂在“退出”之前的独立分组中。
+func buildPetMenuItems(doNotDisturbActive, gameDetected bool) []petMenuItem {
+	doNotDisturbLabel := "勿扰模式"
+	doNotDisturbFlags := uintptr(mfString)
+	if doNotDisturbActive {
+		doNotDisturbFlags |= mfChecked
+	}
+	if gameDetected {
+		doNotDisturbLabel = "勿扰模式（检测到游戏）"
+		doNotDisturbFlags |= mfGrayed
+	}
+	startFlags := uintptr(mfString)
+	if doNotDisturbActive {
+		startFlags |= mfGrayed
+	}
+	return []petMenuItem{
+		{PetMenuStartReview, "开始复习", startFlags},
+		{PetMenuChat, "对话", mfString},
+		{PetMenuToggleDoNotDisturb, doNotDisturbLabel, doNotDisturbFlags},
+		{0, "", mfSeparator},
+		{PetMenuPlan, "复习计划", mfString},
+		{PetMenuWords, "单词库", mfString},
+		{PetMenuSettings, "设置", mfString},
+		{PetMenuAbout, "关于", mfString},
+		{0, "", mfSeparator},
+		{PetMenuExit, "退出", mfString},
+	}
 }

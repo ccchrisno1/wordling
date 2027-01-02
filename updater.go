@@ -119,6 +119,7 @@ func (u *updater) check(current string) (UpdateInfo, error) {
 	if err != nil {
 		return UpdateInfo{}, err
 	}
+	info = preferLatestInstallerURL(info)
 
 	path, cached := u.cachedFile(info)
 	if cached {
