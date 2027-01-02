@@ -4,7 +4,6 @@ package platform
 
 import (
 	"sync"
-	"syscall"
 	"unsafe"
 )
 
@@ -63,23 +62,27 @@ func showPetContextMenuOnUIThread(hwnd uintptr) int {
 	if menu == 0 {
 		return 0
 	}
-	defer procDestroyMenu.Call(menu)
 
 	menuStateMu.Lock()
 	doNotDisturbActive, gameDetected := menuDoNotDisturbActive, menuGameDetected
 	menuStateMu.Unlock()
 
-	for _, item := range buildPetMenuItems(doNotDisturbActive, gameDetected) {
-		if item.flags&mfSeparator != 0 {
-			procAppendMenuW.Call(menu, mfSeparator, 0, 0)
-			continue
-		}
-		label, err := syscall.UTF16PtrFromString(item.text)
-		if err != nil {
-			return 0
-		}
-		procAppendMenuW.Call(menu, item.flags, item.id, uintptr(unsafe.Pointer(label)))
+	items := buildPetMenuItems(doNotDisturbActive, gameDetected)
+	visual := newPetMenuVisual(hwnd, items)
+	if visual == nil {
+		procDestroyMenu.Call(menu)
+		return 0
 	}
+	activePetMenuVisual = visual
+	defer func() {
+		procDestroyMenu.Call(menu)
+		activePetMenuVisual = nil
+		visual.close()
+	}()
+	if !appendPetMenuItems(menu, items) {
+		return 0
+	}
+	setPetMenuBackground(menu, visual)
 
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))

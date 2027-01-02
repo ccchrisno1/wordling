@@ -49,6 +49,7 @@ svg { flex: none; }
 
 /* ===== 窗口框架 ===== */
 .settings {
+  --settings-footer-height: 42px;
   position: fixed;
   inset: 0;
   display: flex;
@@ -58,6 +59,41 @@ svg { flex: none; }
   color: var(--ink);
   font-size: var(--text-md);
   overflow: hidden;
+}
+.settings__footer {
+  flex: 0 0 var(--settings-footer-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--settings-footer-height);
+  padding: 0 var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+.settings__footer-name {
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.settings__footer-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 .settings__tabs {
   flex: 0 0 auto;
@@ -914,7 +950,7 @@ svg { flex: none; }
 .settings__toast {
   position: absolute;
   left: 50%;
-  bottom: var(--space-5);
+  bottom: calc(var(--settings-footer-height) + var(--space-4));
   z-index: 80;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
@@ -963,6 +999,7 @@ svg { flex: none; }
 }
 @media (max-width: 640px) {
   .settings__tabs { padding: 0 var(--space-2); }
+  .settings__footer { padding: 0 var(--space-4); }
   .tab { padding: var(--space-3); }
   .settings__body { padding: var(--space-4) var(--space-4) var(--space-6); }
   .settings-row--proxy {

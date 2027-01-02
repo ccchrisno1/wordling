@@ -5,6 +5,7 @@ package platform
 import (
 	"reflect"
 	"testing"
+	"unsafe"
 )
 
 func TestBuildPetMenuItemsIncludesSettingsTabs(t *testing.T) {
@@ -39,5 +40,45 @@ func TestBuildPetMenuItemsReflectsDoNotDisturbState(t *testing.T) {
 	}
 	if items[2].text != "勿扰模式（检测到游戏）" || items[2].flags&mfChecked == 0 || items[2].flags&mfGrayed == 0 {
 		t.Fatalf("勿扰菜单项状态不符合预期: %+v", items[2])
+	}
+}
+
+func TestPetMenuColorsFollowTheme(t *testing.T) {
+	if got := petMenuColorsFor("light", true); got != lightPetMenuColors {
+		t.Fatalf("light preference should use light palette, got %+v", got)
+	}
+	if got := petMenuColorsFor("dark", false); got != darkPetMenuColors {
+		t.Fatalf("dark preference should use dark palette, got %+v", got)
+	}
+	if got := petMenuColorsFor("system", false); got != lightPetMenuColors {
+		t.Fatalf("system/light should use light palette, got %+v", got)
+	}
+	if got := petMenuColorsFor("system", true); got != darkPetMenuColors {
+		t.Fatalf("system/dark should use dark palette, got %+v", got)
+	}
+	if got := petMenuColorsFor("unknown", true); got != lightPetMenuColors {
+		t.Fatalf("unknown preference should fall back to light, got %+v", got)
+	}
+}
+
+func TestPetMenuWin32StructSizes(t *testing.T) {
+	if unsafe.Sizeof(uintptr(0)) != 8 {
+		t.Skip("Win32 struct sizes below are for 64-bit Windows")
+	}
+	sizes := []struct {
+		name string
+		got  uintptr
+		want uintptr
+	}{
+		{"LOGFONTW", unsafe.Sizeof(logFontW{}), 92},
+		{"MENUINFOW", unsafe.Sizeof(menuInfoW{}), 40},
+		{"MENUITEMINFOW", unsafe.Sizeof(menuItemInfoW{}), 80},
+		{"MEASUREITEMSTRUCT", unsafe.Sizeof(measureItemStruct{}), 32},
+		{"DRAWITEMSTRUCT", unsafe.Sizeof(drawItemStruct{}), 64},
+	}
+	for _, item := range sizes {
+		if item.got != item.want {
+			t.Fatalf("%s size = %d, want %d", item.name, item.got, item.want)
+		}
 	}
 }

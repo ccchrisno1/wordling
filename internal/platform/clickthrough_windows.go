@@ -341,17 +341,21 @@ func stopInteractWatcher() {
 	}
 }
 
-func petWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
+func petWndProc(hwnd uintptr, msg uint32, wparam uintptr, lparam unsafe.Pointer) uintptr {
 	if msg == wmPetContextMenu {
 		return uintptr(showPetContextMenuOnUIThread(hwnd))
 	}
+	if ret, handled := handlePetMenuOwnerDrawMessage(hwnd, msg, lparam); handled {
+		return ret
+	}
+	lparamValue := uintptr(lparam)
 	if ret, handled := handleActivationWindowMessage(hwnd, msg); handled {
 		return ret
 	}
 	if ret, handled := handleHotkeyWindowMessage(hwnd, msg, wparam); handled {
 		return ret
 	}
-	if ret, handled := handleTrayWindowMessage(hwnd, msg, lparam); handled {
+	if ret, handled := handleTrayWindowMessage(hwnd, msg, lparamValue); handled {
 		return ret
 	}
 
@@ -359,9 +363,9 @@ func petWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	op := origProc
 	hitMu.Unlock()
 	if op != 0 {
-		r, _, _ := procCallWindowProcW.Call(op, hwnd, uintptr(msg), wparam, lparam)
+		r, _, _ := procCallWindowProcW.Call(op, hwnd, uintptr(msg), wparam, lparamValue)
 		return r
 	}
-	r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wparam, lparam)
+	r, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wparam, lparamValue)
 	return r
 }

@@ -16,6 +16,13 @@ type AppSettings struct {
 	Hotkeys      []HotkeyConfig `json:"hotkeys"`
 }
 
+// GetAppVersion 返回当前应用版本号，供设置窗口页脚常驻显示。
+// 参数：无。
+// 返回：wails.json 中配置的版本号。
+func (a *App) GetAppVersion() string {
+	return appVersion
+}
+
 // GetAppSettings 返回软件设置页所需的版本、开机自启、勿扰模式、游戏检测和全局快捷键配置。
 // 参数：无。
 // 返回：应用设置快照；读取开机自启或勿扰开关失败时返回对应错误。

@@ -45,3 +45,4 @@ func PostHotkeyByTitle(title string, id int) bool             { return false }
 func InstallSettingsTabHook(hwnd uintptr, onSelect func(int)) {}
 func PostSettingsTabByPID(pid int, cmd int) bool              { return false }
 func ActivateSettingsWindowByPID(pid int) bool                { return false }
+func SetPetMenuTheme(mode string)                             {}

@@ -34,7 +34,6 @@ const {
 } = useUpdater(showToast)
 
 const settings = reactive({
-  version: '',
   autoStart: false,
   doNotDisturb: false,
   gameDetected: false,
@@ -71,16 +70,15 @@ const updateLabel = computed(() => {
   return '检查更新'
 })
 const versionText = computed(() => {
-  const current = settings.version || '未知'
-  if (checking.value) return `当前版本 ${current}，正在检查更新…`
+  if (checking.value) return '正在检查更新…'
   const item = info.value
-  if (!item || !item.hasUpdate) return `当前版本 ${current}`
-  if (phase.value === 'downloaded') return `当前版本 ${current}，v${item.latestVersion} 更新包已下载`
-  if (phase.value === 'installing') return `当前版本 ${current}，正在启动安装程序…`
+  if (!item || !item.hasUpdate) return '检查 GitHub 上的最新版本'
+  if (phase.value === 'downloaded') return `v${item.latestVersion} 更新包已下载`
+  if (phase.value === 'installing') return '正在启动安装程序…'
   if (phase.value === 'downloading' || phase.value === 'verifying') {
-    return `当前版本 ${current}，正在下载 v${item.latestVersion}`
+    return `正在下载 v${item.latestVersion}`
   }
-  return `当前版本 ${current}，发现 v${item.latestVersion}`
+  return `发现新版本 v${item.latestVersion}`
 })
 
 // reload 读取设置并更新页面状态；请求失败时抛出错误。
@@ -89,7 +87,6 @@ async function reload() {
   const seq = ++reloadSeq
   const result = await backend.GetAppSettings()
   if (seq !== reloadSeq) return
-  settings.version = (result && result.version) || ''
   settings.autoStart = !!(result && result.autoStart)
   settings.doNotDisturb = !!(result && result.doNotDisturb)
   settings.gameDetected = !!(result && result.gameDetected)
@@ -275,35 +272,6 @@ onBeforeUnmount(() => {
           <h3 id="generalSettingsTitle" class="settings-section__title">通用</h3>
         </div>
         <div class="settings-row">
-          <span class="settings-row__label">开机自启</span>
-          <label class="switch" aria-label="开机自启">
-            <input
-              id="autoStartToggle"
-              type="checkbox"
-              :checked="settings.autoStart"
-              :disabled="!loaded || autoSaving"
-              @change="onAutoStart"
-            />
-            <span class="switch__track"><span class="switch__thumb"></span></span>
-          </label>
-        </div>
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__label">勿扰模式</span>
-            <span v-if="dndHint" id="doNotDisturbDescription" class="settings-row__hint">{{ dndHint }}</span>
-          </div>
-          <label class="switch" aria-label="勿扰模式">
-            <input
-              id="doNotDisturbToggle"
-              type="checkbox"
-              :checked="settings.doNotDisturb"
-              :disabled="!loaded || settings.gameDetected || dndSaving"
-              @change="onDnd"
-            />
-            <span class="switch__track"><span class="switch__thumb"></span></span>
-          </label>
-        </div>
-        <div class="settings-row">
           <label class="settings-row__text" for="themeSelect">
             <span class="settings-row__label">主题</span>
             <span class="settings-row__hint">跟随系统时，随 Windows 的浅色 / 深色模式自动切换</span>
@@ -322,6 +290,35 @@ onBeforeUnmount(() => {
         </div>
         <div class="settings-row">
           <div class="settings-row__text">
+            <span class="settings-row__label">勿扰模式</span>
+            <span v-if="dndHint" id="doNotDisturbDescription" class="settings-row__hint">{{ dndHint }}</span>
+          </div>
+          <label class="switch" aria-label="勿扰模式">
+            <input
+              id="doNotDisturbToggle"
+              type="checkbox"
+              :checked="settings.doNotDisturb"
+              :disabled="!loaded || settings.gameDetected || dndSaving"
+              @change="onDnd"
+            />
+            <span class="switch__track"><span class="switch__thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row__label">开机自启</span>
+          <label class="switch" aria-label="开机自启">
+            <input
+              id="autoStartToggle"
+              type="checkbox"
+              :checked="settings.autoStart"
+              :disabled="!loaded || autoSaving"
+              @change="onAutoStart"
+            />
+            <span class="switch__track"><span class="switch__thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row__text">
             <span class="settings-row__label">版本更新</span>
             <span id="appVersionText" class="settings-row__hint">{{ versionText }}</span>
           </div>
@@ -332,6 +329,44 @@ onBeforeUnmount(() => {
             :disabled="checking || busy"
             @click="onUpdate"
           >{{ updateLabel }}</button>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="hotkeySettingsTitle">
+        <div class="settings-section__head">
+          <h3 id="hotkeySettingsTitle" class="settings-section__title">全局快捷键</h3>
+          <button
+            id="btnResetHotkeys"
+            class="btn btn--soft btn--sm"
+            type="button"
+            :disabled="saving"
+            @click="reset"
+          >恢复默认</button>
+        </div>
+        <div id="hotkeyList" class="hotkey-list" aria-live="polite">
+          <div v-if="!settings.hotkeys.length" class="hotkey-empty">暂无快捷键配置</div>
+          <div
+            v-for="item in settings.hotkeys"
+            :key="item.action"
+            class="hotkey-row"
+            :data-action="item.action"
+          >
+            <div class="hotkey-row__text">
+              <div class="hotkey-row__label">{{ item.label || '快捷键' }}</div>
+              <div class="hotkey-row__status" :class="rowStatus(item).kind">
+                {{ rowStatus(item).text }}
+              </div>
+            </div>
+            <button
+              class="hotkey-key"
+              :class="buttonClass(item)"
+              type="button"
+              :disabled="saving"
+              :title="isRecording(item) ? '按下新的组合键' : '点击重新录制'"
+              :aria-label="ariaLabel(item)"
+              @click.stop="start(item.action)"
+            >{{ buttonLabel(item) }}</button>
+          </div>
         </div>
       </section>
 
@@ -383,44 +418,6 @@ onBeforeUnmount(() => {
               :disabled="!loaded || proxySaving"
               @click="onSaveProxy"
             >{{ proxySaving ? '保存中…' : '保存' }}</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="settings-section" aria-labelledby="hotkeySettingsTitle">
-        <div class="settings-section__head">
-          <h3 id="hotkeySettingsTitle" class="settings-section__title">全局快捷键</h3>
-          <button
-            id="btnResetHotkeys"
-            class="btn btn--soft btn--sm"
-            type="button"
-            :disabled="saving"
-            @click="reset"
-          >恢复默认</button>
-        </div>
-        <div id="hotkeyList" class="hotkey-list" aria-live="polite">
-          <div v-if="!settings.hotkeys.length" class="hotkey-empty">暂无快捷键配置</div>
-          <div
-            v-for="item in settings.hotkeys"
-            :key="item.action"
-            class="hotkey-row"
-            :data-action="item.action"
-          >
-            <div class="hotkey-row__text">
-              <div class="hotkey-row__label">{{ item.label || '快捷键' }}</div>
-              <div class="hotkey-row__status" :class="rowStatus(item).kind">
-                {{ rowStatus(item).text }}
-              </div>
-            </div>
-            <button
-              class="hotkey-key"
-              :class="buttonClass(item)"
-              type="button"
-              :disabled="saving"
-              :title="isRecording(item) ? '按下新的组合键' : '点击重新录制'"
-              :aria-label="ariaLabel(item)"
-              @click.stop="start(item.action)"
-            >{{ buttonLabel(item) }}</button>
           </div>
         </div>
       </section>

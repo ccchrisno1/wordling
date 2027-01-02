@@ -25,6 +25,7 @@ const overview = reactive({
   petName: '团子',
 })
 const toast = reactive({ visible: false, text: '', kind: 'ok' })
+const version = ref('')
 let timer = null
 let offSettingsTab = () => {}
 
@@ -78,9 +79,21 @@ async function consumeSettingsTab() {
   }
 }
 
+// loadAppVersion 读取应用版本号，固定在窗口页脚显示；失败时不影响设置页使用。
+async function loadAppVersion() {
+  if (!backend || typeof backend.GetAppVersion !== 'function') return
+  try {
+    const value = await backend.GetAppVersion()
+    version.value = String(value || '').trim()
+  } catch (error) {
+    console.warn('读取应用版本号失败', error)
+  }
+}
+
 onMounted(() => {
   offSettingsTab = onEvent('settings:tab-requested', consumeSettingsTab)
   consumeSettingsTab()
+  loadAppVersion()
   loadPlan()
 })
 
@@ -114,6 +127,15 @@ onBeforeUnmount(() => {
       <AppSettingsPanel v-show="tab === 'app'" :active="tab === 'app'" />
       <AboutPanel v-show="tab === 'about'" :overview="overview" />
     </div>
+
+    <footer class="settings__footer" aria-label="应用信息">
+      <span class="settings__footer-name">Wordling</span>
+      <span
+        v-if="version"
+        class="settings__footer-version"
+        :aria-label="`版本 ${version}`"
+      >v{{ version }}</span>
+    </footer>
 
     <div
       id="settingsToast"

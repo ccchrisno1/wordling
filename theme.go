@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"wordling/internal/logging"
+	"wordling/internal/platform"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -124,6 +125,7 @@ func (a *App) syncThemeFromStore(ctx context.Context) {
 // applyWindowTheme 更新 Wails 窗口的原生主题（主要是设置窗口的标题栏）。
 // 参数 mode 为 light/dark/system；系统模式下由 Wails 跟随 Windows 主题变化。
 func (a *App) applyWindowTheme(mode string) {
+	platform.SetPetMenuTheme(mode)
 	if a.ctx == nil {
 		return
 	}

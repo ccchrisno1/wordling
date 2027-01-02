@@ -942,6 +942,9 @@ func TestAppSettingsExposeVersion(t *testing.T) {
 	if settings.Version != appVersion {
 		t.Fatalf("版本号 = %q, want %q", settings.Version, appVersion)
 	}
+	if version := a.GetAppVersion(); version != appVersion {
+		t.Fatalf("GetAppVersion() = %q, want %q", version, appVersion)
+	}
 }
 
 func TestDoNotDisturbBlocksAndCancelsQuiz(t *testing.T) {
