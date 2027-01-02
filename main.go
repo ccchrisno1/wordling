@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"wordling/internal/logging"
+	"wordling/internal/platform"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -41,6 +42,19 @@ func main() {
 	defer logging.Close()
 	logging.Infof("日志级别: %s，日志文件: %s", logging.GetLevel(), logging.FilePath())
 
+	if !settingsOnly {
+		unique, err := platform.TryAcquireSingleInstance(singleInstanceMutexName)
+		if err != nil {
+			logging.Warnf("检查单实例失败，继续启动: %v", err)
+		} else if !unique {
+			notifyRunningInstance()
+			logging.Infof("已有 Wordling 实例在运行，本次启动退出")
+			return
+		} else {
+			defer platform.ReleaseSingleInstance()
+		}
+	}
+
 	app := NewApp()
 	app.settingsOnly = settingsOnly
 	app.parentPID = parentPID
@@ -60,7 +74,7 @@ func main() {
 // runPetWindow 启动透明置顶的桌宠窗口。
 func runPetWindow(assets fs.FS, app *App) {
 	err := wails.Run(&options.App{
-		Title:            "Wordling",
+		Title:            petWindowTitle,
 		Width:            idleWindowWidth,
 		Height:           idleWindowHeight,
 		Frameless:        true,

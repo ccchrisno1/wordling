@@ -98,7 +98,7 @@ func MainWindowHandle() uintptr {
 	if pid, _, _ := procGetCurrentProcessID.Call(); pid != 0 {
 		currentPID = uint32(pid)
 	}
-	if byTitle := findWindowByTitle("Wordling"); byTitle != 0 {
+	if byTitle := findWindowByTitle("Wordling Pet"); byTitle != 0 {
 		var pid uint32
 		procGetWindowThreadProcessID.Call(byTitle, uintptr(unsafe.Pointer(&pid)))
 		if currentPID == 0 || pid == currentPID {

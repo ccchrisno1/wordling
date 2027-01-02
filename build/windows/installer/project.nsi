@@ -89,12 +89,29 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
 !endif # Default installing folder ($PROGRAMFILES is Program Files folder).
 ShowInstDetails show # This will always show the installation details.
 
+; Ask running Wordling processes to exit gracefully, then remove any leftovers so files are not locked.
+!macro CloseRunningWordling
+    DetailPrint "Closing running Wordling..."
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /IM wordling.exe'
+    Pop $0
+    Sleep 1500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /IM wordling-pet.exe'
+    Pop $0
+    Sleep 500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM wordling.exe'
+    Pop $0
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM wordling-pet.exe'
+    Pop $0
+    Sleep 500
+!macroend
+
 Function .onInit
    !insertmacro wails.checkArchitecture
 FunctionEnd
 
 Section
     !insertmacro wails.setShellContext
+    !insertmacro CloseRunningWordling
 
     !insertmacro wails.webview2runtime
 
@@ -121,6 +138,7 @@ SectionEnd
 
 Section "uninstall"
     !insertmacro wails.setShellContext
+    !insertmacro CloseRunningWordling
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 

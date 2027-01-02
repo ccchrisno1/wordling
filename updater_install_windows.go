@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	petTitle = "Wordling"
 	noWindow = 0x08000000
 
 	helperScript = `
@@ -69,7 +68,7 @@ func runInstaller(a *App, path string) error {
 		return fmt.Errorf("启动更新辅助进程失败: %w", err)
 	}
 
-	if !platform.CloseWindowByTitle(petTitle) {
+	if !platform.CloseWindowByTitle(petWindowTitle) {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		return errors.New("未找到正在运行的桌宠窗口")

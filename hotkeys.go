@@ -79,6 +79,17 @@ func hotkeyIDForIndex(index int) int {
 	return hotkeyBaseID + index
 }
 
+// hotkeyIDForAction 返回动作对应的固定快捷键 ID。
+// 参数 action 为 hotkeyDefinitions 中的动作名；返回 ID 以及该动作是否存在。
+func hotkeyIDForAction(action string) (int, bool) {
+	for index, def := range hotkeyDefinitions {
+		if def.action == action {
+			return hotkeyIDForIndex(index), true
+		}
+	}
+	return 0, false
+}
+
 func hotkeyDefinitionForAction(action string) (hotkeyDefinition, bool) {
 	for _, def := range hotkeyDefinitions {
 		if def.action == action {

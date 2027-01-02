@@ -23,7 +23,9 @@ const (
 	// 主窗口现在只承载卡片/对话/气泡（跟随桌宠的覆盖层），高度按内容留 440 DIP。
 	idleWindowHeight = 440
 
-	settingsWindowTitle     = "Wordling 设置"
+	petWindowTitle          = "Wordling Pet"
+	settingsWindowTitle     = "Wordling"
+	singleInstanceMutexName = "Local\\Wordling.SingleInstance"
 	settingsWindowWidth     = 840
 	settingsWindowHeight    = 860
 	settingsWindowMinWidth  = 680
