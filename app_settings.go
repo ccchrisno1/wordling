@@ -11,6 +11,8 @@ type AppSettings struct {
 	AutoStart    bool           `json:"autoStart"`
 	DoNotDisturb bool           `json:"doNotDisturb"`
 	GameDetected bool           `json:"gameDetected"`
+	Theme        string         `json:"theme"`
+	Proxy        ProxyConfig    `json:"proxy"`
 	Hotkeys      []HotkeyConfig `json:"hotkeys"`
 }
 
@@ -24,6 +26,18 @@ func (a *App) GetAppSettings() (AppSettings, error) {
 	} else {
 		settings.Hotkeys = configs
 	}
+	theme, err := a.loadThemeSetting()
+	if err != nil {
+		logging.Warnf("读取主题设置失败: %v", err)
+		return settings, err
+	}
+	settings.Theme = theme
+	proxy, err := a.loadProxyConfig()
+	if err != nil {
+		logging.Warnf("读取代理设置失败: %v", err)
+		return settings, err
+	}
+	settings.Proxy = proxy
 
 	enabled, err := platform.IsAutoStartEnabled()
 	if err != nil {

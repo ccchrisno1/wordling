@@ -48,6 +48,8 @@ type App struct {
 	hotkeyRetryAt  time.Time
 	doNotDisturbMu sync.Mutex
 	doNotDisturb   doNotDisturbState
+	themeMu        sync.Mutex
+	appliedTheme   string
 
 	settingsOnly       bool
 	parentPID          int
@@ -83,6 +85,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.store = st
 	a.dataDir = filepath.Dir(dbFile)
+	a.initTheme()
 
 	if a.settingsOnly {
 		a.installSettingsTabHook()
@@ -205,6 +208,7 @@ func (a *App) watchExternalChanges(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			a.syncThemeFromStore(ctx)
 			a.syncQuizWithStore()
 			a.syncGlobalHotkeys()
 		}

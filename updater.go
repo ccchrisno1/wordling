@@ -31,18 +31,26 @@ type updater struct {
 	path        string
 }
 
-// CheckUpdate 查询 GitHub 最新 Release 并与当前版本比较。
+// CheckUpdate 按当前代理配置查询 GitHub 最新 Release 并与当前版本比较。
 // 参数：无。
 // 返回：当前版本、最新版本和下载信息；查询或解析失败时返回错误。
 func (a *App) CheckUpdate() (UpdateInfo, error) {
-	return a.update.check(appVersion)
+	client, err := a.updateHTTPClient()
+	if err != nil {
+		return UpdateInfo{}, err
+	}
+	return a.update.check(appVersion, client)
 }
 
-// DownloadUpdate 下载已检查到的更新包，并通过 update:progress 事件向前端发送进度。
+// DownloadUpdate 按当前代理配置下载已检查到的更新包，并通过 update:progress 事件向前端发送进度。
 // 参数：无。
 // 返回：下载或准备下载失败时返回错误，否则返回 nil。
 func (a *App) DownloadUpdate() error {
-	return a.update.download(a.emitProgress)
+	client, err := a.updateHTTPClient()
+	if err != nil {
+		return err
+	}
+	return a.update.download(a.emitProgress, client)
 }
 
 // CancelUpdate 取消当前更新下载。
@@ -70,14 +78,18 @@ func (a *App) emitProgress(progress UpdateProgress) {
 	}
 }
 
-// httpClient 返回更新检查使用的 HTTP 客户端。
+// updateHTTPClient 返回更新检查与下载使用的 HTTP 客户端。
 // 参数：无。
-// 返回：updater 指定的客户端；未指定时返回 http.DefaultClient。
-func (u *updater) httpClient() *http.Client {
-	if u.client != nil {
-		return u.client
+// 返回：测试注入的客户端；未注入时按已保存的本地代理配置创建，关闭代理时返回默认客户端。
+func (a *App) updateHTTPClient() (*http.Client, error) {
+	if a.update.client != nil {
+		return a.update.client, nil
 	}
-	return http.DefaultClient
+	config, err := a.loadProxyConfig()
+	if err != nil {
+		return nil, err
+	}
+	return newUpdaterHTTPClient(config)
 }
 
 // apiURL 返回更新接口地址。
@@ -91,9 +103,9 @@ func (u *updater) apiURL() string {
 }
 
 // check 查询最新 Release 并更新缓存信息；本地已有完整安装包时会把 Downloaded 置为 true。
-// 参数 current 为当前应用版本号。
+// 参数 current 为当前应用版本号，client 为已按代理配置创建的 HTTP 客户端。
 // 返回：检查得到的更新信息；已有检查/下载/安装进行中或查询解析失败时返回错误。
-func (u *updater) check(current string) (UpdateInfo, error) {
+func (u *updater) check(current string, client *http.Client) (UpdateInfo, error) {
 	u.mu.Lock()
 	if u.checking || u.downloading || u.installing {
 		u.mu.Unlock()
@@ -111,7 +123,7 @@ func (u *updater) check(current string) (UpdateInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	rel, err := fetchRelease(ctx, u.httpClient(), u.apiURL())
+	rel, err := fetchRelease(ctx, client, u.apiURL())
 	if err != nil {
 		return UpdateInfo{}, err
 	}
@@ -144,9 +156,9 @@ func (u *updater) check(current string) (UpdateInfo, error) {
 }
 
 // download 下载当前已检查到的更新包，并通过 notify 发送进度。
-// 参数 notify 为进度回调，不能为 nil。
+// 参数 notify 为进度回调，不能为 nil；client 为已按代理配置创建的 HTTP 客户端。
 // 返回：没有可下载更新、正在检查/下载/安装中、下载地址为空、清理旧包或下载校验失败时返回错误，否则返回 nil。
-func (u *updater) download(notify func(UpdateProgress)) error {
+func (u *updater) download(notify func(UpdateProgress), client *http.Client) error {
 	u.mu.Lock()
 	if u.installing {
 		u.mu.Unlock()
@@ -198,7 +210,7 @@ func (u *updater) download(notify func(UpdateProgress)) error {
 	_ = os.Remove(part)
 	notify(UpdateProgress{Phase: "downloading"})
 	logging.Infof("开始下载更新包: %s", info.DownloadURL)
-	if err := downloadFile(ctx, u.httpClient(), info, part, notify); err != nil {
+	if err := downloadFile(ctx, client, info, part, notify); err != nil {
 		_ = os.Remove(part)
 		if ctx.Err() != nil {
 			return errors.New("下载已取消")

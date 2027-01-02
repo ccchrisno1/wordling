@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
+import { applyThemePreference } from '../shared/theme'
 import { backend, cancelSpeech, errorText, onEvent, speak } from '../shared/wails'
 import ChatPanel from './components/ChatPanel.vue'
 import { readQuiz, readResult } from './quiz'
@@ -598,6 +599,7 @@ onMounted(() => {
     onEvent('pet:tapped', onPetTap),
     onEvent('pet:notice', onNotice),
     onEvent('chat:open', () => openChat()),
+    onEvent('theme:changed', (mode) => applyThemePreference(mode)),
   ]
   syncCard()
 })
