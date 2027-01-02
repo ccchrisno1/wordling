@@ -60,7 +60,7 @@ func main() {
 // runPetWindow 启动透明置顶的桌宠窗口。
 func runPetWindow(assets fs.FS, app *App) {
 	err := wails.Run(&options.App{
-		Title:            "wordling",
+		Title:            "Wordling",
 		Width:            idleWindowWidth,
 		Height:           idleWindowHeight,
 		Frameless:        true,
@@ -116,6 +116,7 @@ func runSettingsWindow(assets fs.FS, app *App) {
 			Middleware: settingsPageMiddleware,
 		},
 		OnStartup:  app.startup,
+		OnDomReady: app.domReady,
 		OnShutdown: app.shutdown,
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,

@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	petTitle = "wordling"
+	petTitle = "Wordling"
 	noWindow = 0x08000000
 
 	helperScript = `

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 
 import { formatDue } from '../../shared/utils'
+import CatMark from './CatMark.vue'
 
 const props = defineProps({
   overview: { type: Object, required: true },
@@ -98,7 +99,7 @@ onBeforeUnmount(() => clearTimeout(tipTimer))
         <div class="overview-detail overview-detail--pet">
           <span class="overview-detail__label">带你复习的桌宠</span>
           <div class="overview-pet">
-            <span class="overview-pet__avatar">🐱</span>
+            <CatMark class="overview-pet__avatar" />
             <b id="reviewPetName">{{ overview.petName || '团子' }}</b>
           </div>
         </div>

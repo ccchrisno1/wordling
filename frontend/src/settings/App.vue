@@ -10,7 +10,7 @@ import WordsPanel from './components/WordsPanel.vue'
 const tabs = [
   { id: 'plan', label: '复习计划' },
   { id: 'words', label: '单词库', badge: true },
-  { id: 'app', label: '软件设置' },
+  { id: 'app', label: '设置' },
   { id: 'about', label: '关于' },
 ]
 
@@ -74,14 +74,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div id="settings" class="settings" role="dialog" aria-label="wordling 设置">
-    <header class="settings__header">
-      <div class="settings__brand">
-        <span class="settings__logo">🐱</span>
-        <h2>wordling 设置</h2>
-      </div>
-    </header>
-
+  <div id="settings" class="settings" role="dialog" aria-label="Wordling 设置">
     <nav class="settings__tabs" role="tablist" aria-label="设置分类">
       <button
         v-for="item in tabs"

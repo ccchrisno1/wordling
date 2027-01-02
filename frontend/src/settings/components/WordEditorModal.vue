@@ -12,6 +12,7 @@ import {
   serializeTagItems,
   serializeTranslationGroups,
 } from '../wordFields'
+import AppIcon from './AppIcon.vue'
 import ChipEditor from './ChipEditor.vue'
 import SenseEditor from './SenseEditor.vue'
 
@@ -266,7 +267,7 @@ onBeforeUnmount(() => {
             <span class="word-head__label">音标</span>
             <div id="wordPhoneticArea" class="word-phonetic-area">
               <span class="word-phonetic-text">{{ phonetic }}</span>
-              <button class="word-speak-btn" type="button" title="朗读单词" aria-label="朗读单词" @click="speakWord">🔊</button>
+              <button class="word-speak-btn" type="button" title="朗读单词" aria-label="朗读单词" @click="speakWord"><AppIcon name="speaker" /></button>
             </div>
           </div>
         </div>
@@ -327,7 +328,7 @@ onBeforeUnmount(() => {
               :title="pencilLabel(tab)"
               :aria-label="pencilLabel(tab)"
               @click="toggleField(tab)"
-            >{{ editing === tab ? '✓' : '✎' }}</button>
+            ><AppIcon :name="editing === tab ? 'check' : 'edit'" /></button>
           </div>
 
           <div class="word-section__title">词形变化</div>
@@ -350,7 +351,7 @@ onBeforeUnmount(() => {
               :title="pencilLabel('forms')"
               :aria-label="pencilLabel('forms')"
               @click="toggleField('forms')"
-            >{{ editing === 'forms' ? '✓' : '✎' }}</button>
+            ><AppIcon :name="editing === 'forms' ? 'check' : 'edit'" /></button>
           </div>
 
           <div class="word-section__title">标签</div>
@@ -373,7 +374,7 @@ onBeforeUnmount(() => {
               :title="pencilLabel('tags')"
               :aria-label="pencilLabel('tags')"
               @click="toggleField('tags')"
-            >{{ editing === 'tags' ? '✓' : '✎' }}</button>
+            ><AppIcon :name="editing === 'tags' ? 'check' : 'edit'" /></button>
           </div>
         </div>
       </div>

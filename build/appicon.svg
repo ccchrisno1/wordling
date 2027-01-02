@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- wordling 产品图标：朱砂底上的纸白“团子”。母版 1024，透明背景只保留圆角外区域。 -->
+  <rect x="36" y="36" width="952" height="952" rx="224" fill="#B23A26" />
+  <g transform="translate(512 536) scale(1.08) translate(-512 -548)">
+    <path d="M 512 874 C 340 874 202 754 202 576 C 202 495 234 425 288 376 L 214 208 L 418 300 C 448 292 480 288 512 288 C 544 288 576 292 606 300 L 810 208 L 736 376 C 790 425 822 495 822 576 C 822 754 684 874 512 874 Z" fill="#FFFDF8" />
+    <ellipse cx="402" cy="556" rx="48" ry="56" fill="#2B2721" />
+    <ellipse cx="622" cy="556" rx="48" ry="56" fill="#2B2721" />
+    <path d="M 476 638 Q 512 624 548 638 Q 536 670 512 684 Q 488 670 476 638 Z" fill="#B23A26" />
+    <path d="M 512 684 Q 512 706 486 712 M 512 684 Q 512 706 538 712" fill="none" stroke="#2B2721" stroke-width="16" stroke-linecap="round" />
+  </g>
+</svg>

@@ -23,7 +23,7 @@ const (
 	// 主窗口现在只承载卡片/对话/气泡（跟随桌宠的覆盖层），高度按内容留 440 DIP。
 	idleWindowHeight = 440
 
-	settingsWindowTitle     = "wordling 设置"
+	settingsWindowTitle     = "Wordling 设置"
 	settingsWindowWidth     = 840
 	settingsWindowHeight    = 860
 	settingsWindowMinWidth  = 680
@@ -120,10 +120,13 @@ func (a *App) startup(ctx context.Context) {
 	go a.watchExternalChanges(ctx)
 }
 
-// domReady 在前端完成事件绑定后触发一次到期/过期复习检查。
+// domReady 在窗口就绪后设置应用图标，并在前端完成事件绑定后触发一次到期/过期复习检查。
 // 参数：Wails 传入的上下文（当前未使用）。
 // 返回：无；检查在后台延迟执行。
 func (a *App) domReady(context.Context) {
+	if hwnd := platform.MainWindowHandle(); hwnd != 0 {
+		platform.SetWindowIcon(hwnd)
+	}
 	if a.settingsOnly {
 		return
 	}

@@ -1,4 +1,4 @@
-# wordling · 桌宠单词抽查
+# Wordling · 桌宠单词抽查
 
 > "别人让你去背单词，我是一只住在你桌面的宠物，时不时跑来考你一个，答对我冲你竖大拇指，答错我歪头把答案递给你。"
 
@@ -124,6 +124,15 @@ wails build -nsis
 > 配置位于 `build/windows/installer/project.nsi`。打包前请确认桌宠 exe 已导出且是最新的，
 > 否则 `makensis` 会因找不到该文件而失败。产物位于 `build/bin/wordling-amd64-installer.exe`。
 
+> **产品图标**：`build/appicon.svg` 是 1024 透明底母版，渲染得到 `build/appicon.png` 和
+> `build/windows/icon.ico`（16 / 24 / 32 / 48 / 64 / 128 / 256 七档）；主程序 exe、托盘图标、
+> 设置窗口和 NSIS 安装包都使用这份图标。桌宠 exe 的图标由 `godot-pet/export_presets.cfg` 的
+> `application/icon = "res://appicon.ico"` 指定（`application/modify_resources=true` 已开启），
+> 导出前需要在 Godot 编辑器设置「导出 → Windows → rcedit」中配置 rcedit 可执行文件路径；
+> 未配置时 Godot 会警告并跳过桌宠 exe 的图标写入，主程序图标不受影响。
+> 升级后若任务栏仍显示旧图标，是 Windows 任务栏或固定项图标缓存：完全退出 Wordling 后取消固定旧图标，
+> 再从开始菜单重新启动并固定；必要时重启 Windows 资源管理器或注销系统。
+
 > 前端使用 Vue 3 + Vite。`wails build` / `wails dev` 会自动执行 `frontend` 目录里的
 > `npm install` 和 `npm run build`，产物位于 `frontend/dist`，再由 Go embed 进 exe；
 > `wails dev` 使用 `vite build --watch` 持续重建前端并刷新窗口。
@@ -188,7 +197,7 @@ wails build -nsis
      输入内容后按 Enter 或让输入框失焦即可生成气泡，点击气泡上的 × 删除，因此不需要手动输入分隔符。
      查看态仍按词性、分号或斜杠的规范格式显示。
      如果本地词库没有收录该单词，会提示未收录，但仍可点击铅笔手动补全词义后保存。
-   - **软件设置**：开机自启开关（写入当前用户 Windows 启动项，无需管理员权限）；
+   - **设置**：开机自启开关（写入当前用户 Windows 启动项，无需管理员权限）；
      以及勿扰模式开关。勿扰模式开启后桌宠会完全隐藏，到点抽查和
      “开始复习”都会暂停；开启时如果正在答题会取消当前答题卡并隐藏桌宠。
      可通过托盘菜单、全局快捷键或设置关闭勿扰模式，桌宠会恢复到隐藏前的位置。
